@@ -1,0 +1,1038 @@
+import React, { useState, useEffect } from 'react';
+import { useApp } from '../context/AppContext';
+import { 
+  ServiceCategoryType, 
+  SubService, 
+  SelectedSubServiceItem, 
+  Booking,
+  BookingStatus 
+} from '../types';
+import { ServiceIcon } from './ServiceIcon';
+import confetti from 'canvas-confetti';
+import { 
+  X, 
+  ArrowLeft, 
+  ArrowRight, 
+  Check, 
+  CheckCircle2, 
+  Calendar, 
+  Clock, 
+  MapPin, 
+  User, 
+  Phone, 
+  Mail, 
+  Sparkles, 
+  ShieldCheck, 
+  Tag, 
+  CreditCard, 
+  Banknote, 
+  MessageCircle, 
+  Share2, 
+  AlertCircle,
+  Plus,
+  Minus,
+  Trash2,
+  Lock
+} from 'lucide-react';
+import { motion, AnimatePresence } from 'motion/react';
+
+export const BookingModal: React.FC = () => {
+  const { 
+    activeModal, 
+    closeModal, 
+    services, 
+    selectedCity, 
+    cities, 
+    selectedCategoryForBooking, 
+    selectedSubServiceForBooking,
+    isEmergencyFlow,
+    createBooking,
+    openTrackModal,
+    showToast
+  } = useApp();
+
+  // Active step (1 to 7)
+  const [step, setStep] = useState<number>(1);
+  
+  // Selected category
+  const [category, setCategory] = useState<ServiceCategoryType>('ac-repair');
+  
+  // Selected sub services cart
+  const [selectedItems, setSelectedItems] = useState<SelectedSubServiceItem[]>([]);
+  
+  // Customer details
+  const [customerName, setCustomerName] = useState<string>('');
+  const [customerPhone, setCustomerPhone] = useState<string>('');
+  const [customerEmail, setCustomerEmail] = useState<string>('');
+
+  // Address
+  const [houseNo, setHouseNo] = useState<string>('');
+  const [area, setArea] = useState<string>('');
+  const [city, setCity] = useState<string>(selectedCity);
+  const [pincode, setPincode] = useState<string>('');
+  const [landmark, setLandmark] = useState<string>('');
+
+  // Schedule
+  const [selectedDate, setSelectedDate] = useState<string>('');
+  const [selectedSlot, setSelectedSlot] = useState<string>('10:00 AM - 01:00 PM');
+  const [specialNotes, setSpecialNotes] = useState<string>('');
+
+  // Coupon & Payment
+  const [couponCode, setCouponCode] = useState<string>('');
+  const [appliedDiscount, setAppliedDiscount] = useState<number>(0);
+  const [couponError, setCouponError] = useState<string>('');
+  const [paymentMethod, setPaymentMethod] = useState<'cash_after_service' | 'upi_after_service' | 'online_paid'>('upi_after_service');
+
+  // Confirmed booking result
+  const [confirmedBooking, setConfirmedBooking] = useState<Booking | null>(null);
+
+  // Errors state
+  const [formErrors, setFormErrors] = useState<{ [key: string]: string }>({});
+
+  // Initialize from context triggers
+  useEffect(() => {
+    if (activeModal === 'booking') {
+      const initialCat = selectedCategoryForBooking || 'ac-repair';
+      setCategory(initialCat);
+      setCity(selectedCity);
+
+      // Default date to today or tomorrow
+      const todayStr = new Date().toISOString().split('T')[0];
+      setSelectedDate(todayStr);
+
+      const targetService = services.find(s => s.id === initialCat);
+      if (targetService) {
+        if (selectedSubServiceForBooking) {
+          const sub = targetService.subServices.find(s => s.id === selectedSubServiceForBooking);
+          if (sub) {
+            setSelectedItems([{ subService: sub, quantity: 1 }]);
+            setStep(2);
+            return;
+          }
+        }
+        // If sub service wasn't specific, set default first sub-service
+        if (targetService.subServices.length > 0) {
+          setSelectedItems([{ subService: targetService.subServices[0], quantity: 1 }]);
+        }
+      }
+      setStep(1);
+    }
+  }, [activeModal, selectedCategoryForBooking, selectedSubServiceForBooking, selectedCity]);
+
+  if (activeModal !== 'booking') return null;
+
+  const currentCategoryData = services.find(s => s.id === category) || services[0];
+
+  // Helper for adding/removing sub-service quantities
+  const handleToggleSubService = (sub: SubService) => {
+    setSelectedItems(prev => {
+      const exists = prev.find(item => item.subService.id === sub.id);
+      if (exists) {
+        return prev.filter(item => item.subService.id !== sub.id);
+      } else {
+        return [...prev, { subService: sub, quantity: 1 }];
+      }
+    });
+  };
+
+  const handleUpdateQuantity = (subId: string, delta: number) => {
+    setSelectedItems(prev => {
+      return prev.map(item => {
+        if (item.subService.id === subId) {
+          const newQty = item.quantity + delta;
+          return newQty > 0 ? { ...item, quantity: newQty } : null;
+        }
+        return item;
+      }).filter(Boolean) as SelectedSubServiceItem[];
+    });
+  };
+
+  // Pricing calculations
+  const itemsSubtotal = selectedItems.reduce(
+    (acc, item) => acc + item.subService.price * item.quantity, 
+    0
+  );
+  const visitingFee = itemsSubtotal > 199 ? 0 : 49;
+  const safetyFee = 49;
+  const grossTotal = itemsSubtotal + visitingFee + safetyFee;
+  const finalAmount = Math.max(0, grossTotal - appliedDiscount);
+
+  // Apply discount coupon
+  const handleApplyCoupon = () => {
+    const code = couponCode.trim().toUpperCase();
+    if (code === 'WELCOME100' || code === 'FIRST50' || code === 'HOMEFIX') {
+      const discount = code === 'WELCOME100' ? 100 : code === 'FIRST50' ? 50 : 75;
+      setAppliedDiscount(discount);
+      setCouponError('');
+      showToast(`Coupon ${code} applied! ₹${discount} saved.`, 'success');
+    } else if (code === '') {
+      setAppliedDiscount(0);
+      setCouponError('');
+    } else {
+      setCouponError('Invalid coupon. Try WELCOME100 or FIRST50');
+      setAppliedDiscount(0);
+    }
+  };
+
+  // Form Validation per step
+  const validateStep = (currentStep: number): boolean => {
+    const errors: { [key: string]: string } = {};
+
+    if (currentStep === 1) {
+      if (!category) {
+        errors.category = 'Please select a service category.';
+      }
+    } else if (currentStep === 2) {
+      if (selectedItems.length === 0) {
+        errors.items = 'Please select at least one service item to proceed.';
+      }
+    } else if (currentStep === 3) {
+      if (!customerName.trim()) {
+        errors.name = 'Full name is required';
+      }
+      const cleanPhone = customerPhone.replace(/\D/g, '');
+      if (cleanPhone.length < 10) {
+        errors.phone = 'Enter valid 10-digit Indian mobile number';
+      }
+    } else if (currentStep === 4) {
+      if (!houseNo.trim()) errors.houseNo = 'House / Flat number is required';
+      if (!area.trim()) errors.area = 'Area / Locality is required';
+      if (!pincode.trim() || pincode.trim().length < 6) {
+        errors.pincode = 'Enter a valid 6-digit Pincode';
+      }
+    } else if (currentStep === 5) {
+      if (!selectedDate) errors.date = 'Please pick a scheduled date';
+      if (!selectedSlot) errors.slot = 'Please choose a time slot';
+    }
+
+    setFormErrors(errors);
+    return Object.keys(errors).length === 0;
+  };
+
+  const handleNextStep = () => {
+    if (validateStep(step)) {
+      setStep(prev => prev + 1);
+    }
+  };
+
+  const handlePrevStep = () => {
+    setFormErrors({});
+    setStep(prev => Math.max(1, prev - 1));
+  };
+
+  // Final Confirmation
+  const handleFinalConfirm = () => {
+    const newBooking = createBooking({
+      serviceCategory: category,
+      categoryName: currentCategoryData.name,
+      items: selectedItems,
+      customer: {
+        name: customerName,
+        phone: customerPhone,
+        email: customerEmail || undefined
+      },
+      address: {
+        houseNo,
+        area,
+        city,
+        pincode,
+        landmark: landmark || undefined
+      },
+      scheduledDate: selectedDate,
+      timeSlot: selectedSlot,
+      status: 'assigned',
+      totalAmount: itemsSubtotal,
+      visitingFee,
+      safetyFee,
+      discount: appliedDiscount,
+      couponCode: appliedDiscount > 0 ? couponCode : undefined,
+      finalAmount,
+      paymentMethod,
+      paymentStatus: paymentMethod === 'online_paid' ? 'paid' : 'pending',
+      specialInstructions: specialNotes || undefined,
+      isEmergency: isEmergencyFlow
+    });
+
+    setConfirmedBooking(newBooking);
+    setStep(7);
+
+    // Trigger celebratory confetti
+    try {
+      confetti({
+        particleCount: 80,
+        spread: 70,
+        origin: { y: 0.6 }
+      });
+    } catch {
+      // safe fallback
+    }
+  };
+
+  // WhatsApp share
+  const handleWhatsAppShare = () => {
+    if (!confirmedBooking) return;
+    const text = encodeURIComponent(
+      `Hello HomeFix, I have confirmed booking ID ${confirmedBooking.id} for ${confirmedBooking.categoryName} on ${confirmedBooking.scheduledDate} (${confirmedBooking.timeSlot}). Customer: ${confirmedBooking.customer.name}`
+    );
+    window.open(`https://wa.me/919876543210?text=${text}`, '_blank');
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 animate-in fade-in duration-200">
+      <div className="bg-white w-full max-w-2xl rounded-3xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[92vh]">
+        
+        {/* Modal Top Header */}
+        <div className="bg-slate-900 text-white px-5 sm:px-6 py-4 flex items-center justify-between border-b border-slate-800 shrink-0">
+          <div className="flex items-center gap-3">
+            {step > 1 && step < 7 && (
+              <button
+                onClick={handlePrevStep}
+                className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 transition-colors cursor-pointer"
+                title="Go Back"
+              >
+                <ArrowLeft className="w-4 h-4" />
+              </button>
+            )}
+            <div>
+              <h2 className="text-base sm:text-lg font-bold flex items-center gap-2">
+                {step === 7 ? (
+                  <span className="text-teal-400 flex items-center gap-1.5">
+                    <CheckCircle2 className="w-5 h-5" /> Booking Confirmed!
+                  </span>
+                ) : (
+                  <span>Book Doorstep Service</span>
+                )}
+                {isEmergencyFlow && (
+                  <span className="bg-rose-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider">
+                    Emergency 60m
+                  </span>
+                )}
+              </h2>
+              {step < 7 && (
+                <p className="text-xs text-slate-400">
+                  Step {step} of 6 • {
+                    step === 1 ? 'Choose Category' :
+                    step === 2 ? 'Select Services & Add-ons' :
+                    step === 3 ? 'Customer Info' :
+                    step === 4 ? 'Doorstep Address' :
+                    step === 5 ? 'Schedule Slot' : 'Summary & Payment'
+                  }
+                </p>
+              )}
+            </div>
+          </div>
+
+          <button
+            onClick={closeModal}
+            className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Progress Bar */}
+        {step < 7 && (
+          <div className="w-full bg-slate-100 h-1.5 shrink-0">
+            <div 
+              className="bg-gradient-to-r from-teal-500 to-emerald-500 h-1.5 transition-all duration-300"
+              style={{ width: `${(step / 6) * 100}%` }}
+            />
+          </div>
+        )}
+
+        {/* Modal Scrollable Body */}
+        <div className="p-5 sm:p-7 overflow-y-auto flex-1 space-y-6">
+
+          {/* STEP 1: Select Category */}
+          {step === 1 && (
+            <div className="space-y-4">
+              <div>
+                <h3 className="text-base font-bold text-slate-900">1. Select Service Category</h3>
+                <p className="text-xs text-slate-500">Pick the trade you need assistance with in {selectedCity}</p>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                {services.map(s => {
+                  const isSelected = category === s.id;
+                  return (
+                    <button
+                      key={s.id}
+                      onClick={() => {
+                        setCategory(s.id);
+                        if (s.subServices.length > 0) {
+                          setSelectedItems([{ subService: s.subServices[0], quantity: 1 }]);
+                        }
+                      }}
+                      className={`p-3.5 rounded-2xl border text-left transition-all flex flex-col justify-between h-28 cursor-pointer ${
+                        isSelected 
+                          ? 'border-teal-600 bg-teal-50/70 shadow-sm ring-2 ring-teal-600/30' 
+                          : 'border-slate-200 hover:border-slate-300 bg-white hover:bg-slate-50'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <div className={`w-8 h-8 rounded-xl flex items-center justify-center ${
+                          isSelected ? 'bg-teal-600 text-white' : 'bg-slate-100 text-slate-700'
+                        }`}>
+                          <ServiceIcon name={s.id} className="w-4 h-4" />
+                        </div>
+                        {isSelected && <CheckCircle2 className="w-4 h-4 text-teal-600" />}
+                      </div>
+
+                      <div>
+                        <p className="text-xs font-bold text-slate-900 leading-tight">{s.shortName}</p>
+                        <p className="text-[11px] font-semibold text-teal-700 mt-0.5">From ₹{s.startingPrice}</p>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {formErrors.category && (
+                <p className="text-xs text-rose-600 flex items-center gap-1 font-medium">
+                  <AlertCircle className="w-3.5 h-3.5" /> {formErrors.category}
+                </p>
+              )}
+            </div>
+          )}
+
+          {/* STEP 2: Select Sub Services & Add-ons */}
+          {step === 2 && (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="text-base font-bold text-slate-900">
+                    2. Select Specific Tasks for {currentCategoryData.name}
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Add one or more tasks. Upfront pricing includes labor & diagnosis.
+                  </p>
+                </div>
+                <span className="text-xs font-bold bg-teal-100 text-teal-800 px-2.5 py-1 rounded-full">
+                  {selectedItems.length} selected
+                </span>
+              </div>
+
+              {formErrors.items && (
+                <div className="p-3 bg-rose-50 border border-rose-200 text-rose-700 text-xs rounded-xl flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{formErrors.items}</span>
+                </div>
+              )}
+
+              <div className="space-y-3">
+                {currentCategoryData.subServices.map(sub => {
+                  const selected = selectedItems.find(item => item.subService.id === sub.id);
+                  const isChecked = Boolean(selected);
+
+                  return (
+                    <div
+                      key={sub.id}
+                      className={`p-4 rounded-2xl border transition-all ${
+                        isChecked 
+                          ? 'border-teal-500 bg-teal-50/40 shadow-xs' 
+                          : 'border-slate-200 bg-white hover:border-slate-300'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex-1">
+                          <div className="flex items-center gap-2">
+                            <h4 className="text-sm font-bold text-slate-900">{sub.name}</h4>
+                            {sub.popular && (
+                              <span className="bg-amber-100 text-amber-800 text-[10px] font-extrabold px-2 py-0.5 rounded-full uppercase">
+                                Best Seller
+                              </span>
+                            )}
+                          </div>
+                          
+                          <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                            {sub.description}
+                          </p>
+
+                          {/* Inclusions list */}
+                          <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
+                            {sub.inclusions.slice(0, 2).map((inc, i) => (
+                              <span key={i} className="text-[11px] text-teal-700 flex items-center gap-1 font-medium">
+                                <Check className="w-3 h-3 text-teal-600" /> {inc}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+
+                        {/* Price & Quantity Controls */}
+                        <div className="text-right shrink-0">
+                          <div className="flex items-baseline justify-end gap-1.5">
+                            <span className="text-base font-extrabold text-slate-900">₹{sub.price}</span>
+                            {sub.originalPrice && (
+                              <span className="text-xs text-slate-400 line-through">₹{sub.originalPrice}</span>
+                            )}
+                          </div>
+                          <span className="text-[10px] text-slate-400 block mb-2">Approx {sub.durationMinutes} mins</span>
+
+                          {isChecked ? (
+                            <div className="flex items-center gap-2 bg-white border border-teal-500 rounded-xl p-1 shadow-xs">
+                              <button
+                                onClick={() => handleUpdateQuantity(sub.id, -1)}
+                                className="w-6 h-6 rounded-lg bg-teal-50 text-teal-800 hover:bg-teal-100 flex items-center justify-center cursor-pointer"
+                              >
+                                {selected?.quantity === 1 ? <Trash2 className="w-3 h-3 text-rose-500" /> : <Minus className="w-3 h-3" />}
+                              </button>
+                              <span className="text-xs font-extrabold text-slate-900 px-1">
+                                {selected?.quantity}
+                              </span>
+                              <button
+                                onClick={() => handleUpdateQuantity(sub.id, 1)}
+                                className="w-6 h-6 rounded-lg bg-teal-50 text-teal-800 hover:bg-teal-100 flex items-center justify-center cursor-pointer"
+                              >
+                                <Plus className="w-3 h-3" />
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              onClick={() => handleToggleSubService(sub)}
+                              className="px-3.5 py-1.5 rounded-xl bg-white hover:bg-teal-50 border border-teal-600 text-teal-700 font-bold text-xs shadow-xs transition-colors cursor-pointer"
+                            >
+                              + Add Item
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* STEP 3: Customer Details */}
+          {step === 3 && (
+            <div className="space-y-4">
+              <div>
+                <h3 className="text-base font-bold text-slate-900">3. Customer Details</h3>
+                <p className="text-xs text-slate-500">We will send live tracking updates and OTP on this phone number</p>
+              </div>
+
+              <div className="space-y-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Full Name <span className="text-rose-500">*</span>
+                  </label>
+                  <div className="relative">
+                    <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
+                    <input
+                      type="text"
+                      placeholder="e.g. Rahul Sharma"
+                      value={customerName}
+                      onChange={(e) => setCustomerName(e.target.value)}
+                      className={`w-full pl-10 pr-4 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-teal-500 ${
+                        formErrors.name ? 'border-rose-400 bg-rose-50/30' : 'border-slate-300'
+                      }`}
+                    />
+                  </div>
+                  {formErrors.name && <p className="text-xs text-rose-600 mt-1">{formErrors.name}</p>}
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Mobile Number <span className="text-rose-500">*</span>
+                  </label>
+                  <div className="relative flex">
+                    <span className="inline-flex items-center px-3.5 rounded-l-xl border border-r-0 border-slate-300 bg-slate-100 text-slate-600 font-bold text-sm">
+                      +91
+                    </span>
+                    <input
+                      type="tel"
+                      maxLength={10}
+                      placeholder="98765 43210"
+                      value={customerPhone}
+                      onChange={(e) => setCustomerPhone(e.target.value)}
+                      className={`w-full pl-3.5 pr-4 py-2.5 rounded-r-xl border text-sm font-medium focus:outline-none focus:ring-2 focus:ring-teal-500 ${
+                        formErrors.phone ? 'border-rose-400 bg-rose-50/30' : 'border-slate-300'
+                      }`}
+                    />
+                  </div>
+                  {formErrors.phone && <p className="text-xs text-rose-600 mt-1">{formErrors.phone}</p>}
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Email Address <span className="text-slate-400 font-normal">(Optional for invoice)</span>
+                  </label>
+                  <div className="relative">
+                    <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
+                    <input
+                      type="email"
+                      placeholder="e.g. rahul.sharma@example.com"
+                      value={customerEmail}
+                      onChange={(e) => setCustomerEmail(e.target.value)}
+                      className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
+                    />
+                  </div>
+                </div>
+
+                <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-xs text-slate-600 flex items-center gap-2">
+                  <ShieldCheck className="w-4 h-4 text-teal-600 shrink-0" />
+                  <span>Your number is masked & protected with end-to-end privacy.</span>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* STEP 4: Service Address */}
+          {step === 4 && (
+            <div className="space-y-4">
+              <div>
+                <h3 className="text-base font-bold text-slate-900">4. Service Address</h3>
+                <p className="text-xs text-slate-500">Provide the exact location where our professional should arrive</p>
+              </div>
+
+              <div className="space-y-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Flat / House No. / Building / Floor <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Flat 302, Green Valley Apartments"
+                    value={houseNo}
+                    onChange={(e) => setHouseNo(e.target.value)}
+                    className={`w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-teal-500 ${
+                      formErrors.houseNo ? 'border-rose-400 bg-rose-50/30' : 'border-slate-300'
+                    }`}
+                  />
+                  {formErrors.houseNo && <p className="text-xs text-rose-600 mt-1">{formErrors.houseNo}</p>}
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Area / Locality / Street <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Sector 62, Near Park Street"
+                    value={area}
+                    onChange={(e) => setArea(e.target.value)}
+                    className={`w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-teal-500 ${
+                      formErrors.area ? 'border-rose-400 bg-rose-50/30' : 'border-slate-300'
+                    }`}
+                  />
+                  {formErrors.area && <p className="text-xs text-rose-600 mt-1">{formErrors.area}</p>}
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      City <span className="text-rose-500">*</span>
+                    </label>
+                    <select
+                      value={city}
+                      onChange={(e) => setCity(e.target.value)}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold bg-white focus:outline-none focus:ring-2 focus:ring-teal-500"
+                    >
+                      {cities.map(c => (
+                        <option key={c.id} value={c.name}>{c.name}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      6-Digit Pincode <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={6}
+                      placeholder="e.g. 110001"
+                      value={pincode}
+                      onChange={(e) => setPincode(e.target.value.replace(/\D/g, ''))}
+                      className={`w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-teal-500 ${
+                        formErrors.pincode ? 'border-rose-400 bg-rose-50/30' : 'border-slate-300'
+                      }`}
+                    />
+                    {formErrors.pincode && <p className="text-xs text-rose-600 mt-1">{formErrors.pincode}</p>}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Landmark <span className="text-slate-400 font-normal">(Optional)</span>
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Opposite Mother Dairy / Near Temple"
+                    value={landmark}
+                    onChange={(e) => setLandmark(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* STEP 5: Date and Time Slot */}
+          {step === 5 && (
+            <div className="space-y-4">
+              <div>
+                <h3 className="text-base font-bold text-slate-900">5. Select Date & Time Slot</h3>
+                <p className="text-xs text-slate-500">Pick a convenient schedule for doorstep arrival</p>
+              </div>
+
+              {/* Date selection pills */}
+              <div className="space-y-2">
+                <label className="block text-xs font-bold text-slate-700">Preferred Date</label>
+                <div className="grid grid-cols-3 gap-2">
+                  {(() => {
+                    const dates = [];
+                    for (let i = 0; i < 3; i++) {
+                      const d = new Date();
+                      d.setDate(d.getDate() + i);
+                      const iso = d.toISOString().split('T')[0];
+                      const label = i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
+                      dates.push({ iso, label, sub: d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) });
+                    }
+                    return dates.map(item => {
+                      const isSelected = selectedDate === item.iso;
+                      return (
+                        <button
+                          key={item.iso}
+                          type="button"
+                          onClick={() => setSelectedDate(item.iso)}
+                          className={`p-3 rounded-xl border text-center transition-all cursor-pointer ${
+                            isSelected 
+                              ? 'border-teal-600 bg-teal-50 text-teal-900 font-bold ring-2 ring-teal-600/30' 
+                              : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700'
+                          }`}
+                        >
+                          <p className="text-xs font-bold">{item.label}</p>
+                          <p className="text-[11px] text-slate-500 mt-0.5">{item.sub}</p>
+                        </button>
+                      );
+                    });
+                  })()}
+                </div>
+                {formErrors.date && <p className="text-xs text-rose-600">{formErrors.date}</p>}
+              </div>
+
+              {/* Time Slots */}
+              <div className="space-y-2 pt-2">
+                <label className="block text-xs font-bold text-slate-700">Preferred Time Window</label>
+                <div className="grid grid-cols-2 gap-2">
+                  {[
+                    '09:00 AM - 12:00 PM (Morning)',
+                    '12:00 PM - 03:00 PM (Afternoon)',
+                    '03:00 PM - 06:00 PM (Evening)',
+                    '06:00 PM - 08:30 PM (Late Slot)'
+                  ].map(slot => {
+                    const isSelected = selectedSlot === slot;
+                    return (
+                      <button
+                        key={slot}
+                        type="button"
+                        onClick={() => setSelectedSlot(slot)}
+                        className={`p-3 rounded-xl border text-left text-xs font-semibold transition-all flex items-center justify-between cursor-pointer ${
+                          isSelected 
+                            ? 'border-teal-600 bg-teal-50 text-teal-900 font-bold' 
+                            : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700'
+                        }`}
+                      >
+                        <span>{slot}</span>
+                        {isSelected && <Check className="w-3.5 h-3.5 text-teal-600 shrink-0" />}
+                      </button>
+                    );
+                  })}
+                </div>
+                {formErrors.slot && <p className="text-xs text-rose-600">{formErrors.slot}</p>}
+              </div>
+
+              {/* Special Instructions */}
+              <div className="pt-2">
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Special Instructions <span className="text-slate-400 font-normal">(e.g. Society entry code, bring extra wire)</span>
+                </label>
+                <textarea
+                  rows={2}
+                  value={specialNotes}
+                  onChange={(e) => setSpecialNotes(e.target.value)}
+                  placeholder="e.g. Call before coming, elevator is on 3rd floor..."
+                  className="w-full p-3 rounded-xl border border-slate-300 text-xs focus:outline-none focus:ring-2 focus:ring-teal-500"
+                />
+              </div>
+            </div>
+          )}
+
+          {/* STEP 6: Summary, Coupon & Payment */}
+          {step === 6 && (
+            <div className="space-y-4">
+              <div>
+                <h3 className="text-base font-bold text-slate-900">6. Booking Summary & Payment</h3>
+                <p className="text-xs text-slate-500">Review your order before final confirmation</p>
+              </div>
+
+              {/* Order breakdown card */}
+              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+                <div className="flex items-center justify-between border-b border-slate-200 pb-2">
+                  <div>
+                    <p className="text-xs font-bold text-slate-900">{currentCategoryData.name}</p>
+                    <p className="text-[11px] text-slate-500">{selectedDate} • {selectedSlot}</p>
+                  </div>
+                  <span className="text-xs bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded">
+                    Verified Pro
+                  </span>
+                </div>
+
+                {/* Items */}
+                <div className="space-y-1.5 text-xs text-slate-700">
+                  {selectedItems.map(item => (
+                    <div key={item.subService.id} className="flex items-center justify-between">
+                      <span>{item.subService.name} (x{item.quantity})</span>
+                      <span className="font-bold">₹{item.subService.price * item.quantity}</span>
+                    </div>
+                  ))}
+
+                  <div className="flex items-center justify-between text-slate-500 pt-1 border-t border-slate-200">
+                    <span>Doorstep Visiting & Diagnosis Fee</span>
+                    <span className="font-semibold text-emerald-600">
+                      {visitingFee === 0 ? 'FREE (Waived)' : `₹${visitingFee}`}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-between text-slate-500">
+                    <span>Safety, Sanitization & Consumables Fee</span>
+                    <span className="font-semibold">₹{safetyFee}</span>
+                  </div>
+
+                  {appliedDiscount > 0 && (
+                    <div className="flex items-center justify-between text-teal-700 font-bold">
+                      <span>Promo Discount ({couponCode})</span>
+                      <span>- ₹{appliedDiscount}</span>
+                    </div>
+                  )}
+                </div>
+
+                {/* Total */}
+                <div className="pt-2 border-t border-slate-300 flex items-baseline justify-between">
+                  <div>
+                    <span className="text-xs font-bold text-slate-900">Total Payable Amount</span>
+                    <p className="text-[10px] text-slate-500">Includes all taxes & standard 30-day warranty</p>
+                  </div>
+                  <span className="text-xl font-black text-teal-700">₹{finalAmount}</span>
+                </div>
+              </div>
+
+              {/* Coupon Box */}
+              <div className="p-3 rounded-xl border border-dashed border-teal-400 bg-teal-50/50 space-y-2">
+                <label className="text-xs font-bold text-teal-900 flex items-center gap-1">
+                  <Tag className="w-3.5 h-3.5 text-teal-600" /> Apply Discount Voucher
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    placeholder="Enter code e.g. WELCOME100"
+                    value={couponCode}
+                    onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
+                    className="flex-1 px-3 py-1.5 rounded-lg border border-teal-300 bg-white text-xs font-bold uppercase focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleApplyCoupon}
+                    className="px-4 py-1.5 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold transition-colors cursor-pointer"
+                  >
+                    Apply
+                  </button>
+                </div>
+                {couponError && <p className="text-[11px] text-rose-600 font-medium">{couponError}</p>}
+                {appliedDiscount === 0 && (
+                  <p className="text-[10px] text-slate-500">
+                    Try using code <span className="font-bold text-teal-800 cursor-pointer underline" onClick={() => { setCouponCode('WELCOME100'); setAppliedDiscount(100); }}>WELCOME100</span> for flat ₹100 off!
+                  </p>
+                )}
+              </div>
+
+              {/* Payment Method Selector */}
+              <div className="space-y-2">
+                <label className="block text-xs font-bold text-slate-800">Select Payment Mode</label>
+                
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setPaymentMethod('upi_after_service')}
+                    className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                      paymentMethod === 'upi_after_service'
+                        ? 'border-teal-600 bg-teal-50/70 ring-2 ring-teal-600/30'
+                        : 'border-slate-200 bg-white'
+                    }`}
+                  >
+                    <p className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                      <Banknote className="w-4 h-4 text-teal-600" /> Pay After Service
+                    </p>
+                    <p className="text-[10px] text-slate-500 mt-1">UPI (GPay / PhonePe / Paytm) or Cash</p>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setPaymentMethod('online_paid')}
+                    className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                      paymentMethod === 'online_paid'
+                        ? 'border-teal-600 bg-teal-50/70 ring-2 ring-teal-600/30'
+                        : 'border-slate-200 bg-white'
+                    }`}
+                  >
+                    <p className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                      <CreditCard className="w-4 h-4 text-teal-600" /> Instant Online
+                    </p>
+                    <p className="text-[10px] text-slate-500 mt-1">Pre-authorize & contactless checkout</p>
+                  </button>
+                </div>
+              </div>
+
+              <div className="p-3 bg-amber-50 rounded-xl border border-amber-200 text-[11px] text-amber-800 leading-relaxed">
+                <span className="font-bold">Transparent Policy:</span> Final price may vary if additional non-standard parts are replaced. The technician will quote before starting work.
+              </div>
+            </div>
+          )}
+
+          {/* STEP 7: Confirmation Page */}
+          {step === 7 && confirmedBooking && (
+            <div className="space-y-5 text-center py-2">
+              <div className="w-16 h-16 bg-teal-100 text-teal-700 rounded-full flex items-center justify-center mx-auto shadow-inner">
+                <CheckCircle2 className="w-10 h-10" />
+              </div>
+
+              <div className="space-y-1">
+                <h3 className="text-xl sm:text-2xl font-black text-slate-900">
+                  Booking Placed Successfully!
+                </h3>
+                <p className="text-xs sm:text-sm text-slate-600 max-w-md mx-auto">
+                  A verified technician is being dispatched for your service in <span className="font-bold text-slate-900">{confirmedBooking.address.city}</span>.
+                </p>
+              </div>
+
+              {/* Booking Pass Card */}
+              <div className="bg-slate-900 text-white p-5 rounded-2xl text-left max-w-md mx-auto shadow-xl space-y-4 border border-slate-800">
+                <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+                  <div>
+                    <p className="text-[10px] uppercase font-bold text-teal-400 tracking-wider">Unique Booking ID</p>
+                    <p className="text-xl font-black text-white">{confirmedBooking.id}</p>
+                  </div>
+                  <div className="text-right">
+                    <p className="text-[10px] uppercase font-bold text-amber-400 tracking-wider">Service Security OTP</p>
+                    <p className="text-xl font-black text-amber-300 font-mono tracking-widest">{confirmedBooking.otp}</p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3 text-xs">
+                  <div>
+                    <span className="text-slate-400 block text-[10px]">Service</span>
+                    <span className="font-bold text-white">{confirmedBooking.categoryName}</span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block text-[10px]">Estimated Price</span>
+                    <span className="font-bold text-teal-300">₹{confirmedBooking.finalAmount}</span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block text-[10px]">Scheduled Slot</span>
+                    <span className="font-bold text-white">{confirmedBooking.timeSlot}</span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block text-[10px]">Customer Phone</span>
+                    <span className="font-bold text-white">+91 {confirmedBooking.customer.phone}</span>
+                  </div>
+                </div>
+
+                {confirmedBooking.assignedTechnician && (
+                  <div className="pt-3 border-t border-slate-800 flex items-center gap-3">
+                    <img
+                      src={confirmedBooking.assignedTechnician.photo}
+                      alt="Tech"
+                      className="w-10 h-10 rounded-full object-cover border border-teal-400"
+                    />
+                    <div className="flex-1 text-xs">
+                      <p className="font-bold text-white flex items-center gap-1">
+                        {confirmedBooking.assignedTechnician.name}
+                        <ShieldCheck className="w-3.5 h-3.5 text-teal-400" />
+                      </p>
+                      <p className="text-[11px] text-slate-400">
+                        {confirmedBooking.assignedTechnician.rating}★ Rating • {confirmedBooking.assignedTechnician.completedJobs}+ Jobs Done
+                      </p>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Action buttons */}
+              <div className="flex flex-col sm:flex-row gap-2.5 max-w-md mx-auto pt-2">
+                <button
+                  onClick={() => {
+                    closeModal();
+                    openTrackModal(confirmedBooking.id);
+                  }}
+                  className="flex-1 py-3 px-4 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-md transition-all cursor-pointer"
+                >
+                  <MapPin className="w-4 h-4" />
+                  <span>Track Live Status</span>
+                </button>
+
+                <button
+                  onClick={handleWhatsAppShare}
+                  className="flex-1 py-3 px-4 rounded-xl bg-[#25D366] hover:bg-[#20ba5a] text-slate-950 font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-md transition-all cursor-pointer"
+                >
+                  <MessageCircle className="w-4 h-4 fill-slate-950" />
+                  <span>WhatsApp Confirmation</span>
+                </button>
+              </div>
+
+            </div>
+          )}
+
+        </div>
+
+        {/* Modal Bottom Action Footer (For Steps 1-6) */}
+        {step < 7 && (
+          <div className="bg-slate-50 px-5 sm:px-6 py-4 border-t border-slate-200 flex items-center justify-between shrink-0">
+            <div>
+              <span className="text-[11px] text-slate-500 font-semibold block">Total Estimated</span>
+              <div className="flex items-baseline gap-1">
+                <span className="text-lg font-black text-slate-900">₹{finalAmount}</span>
+                {appliedDiscount > 0 && (
+                  <span className="text-xs text-teal-700 font-bold">(-₹{appliedDiscount})</span>
+                )}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              {step > 1 && (
+                <button
+                  type="button"
+                  onClick={handlePrevStep}
+                  className="px-4 py-2.5 rounded-xl border border-slate-300 hover:bg-slate-100 text-slate-700 font-bold text-xs transition-colors cursor-pointer"
+                >
+                  Back
+                </button>
+              )}
+
+              {step === 6 ? (
+                <button
+                  type="button"
+                  onClick={handleFinalConfirm}
+                  className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-teal-600 to-emerald-600 hover:from-teal-700 hover:to-emerald-700 text-white font-extrabold text-sm shadow-md transition-all flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Lock className="w-4 h-4" />
+                  <span>Confirm Booking</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleNextStep}
+                  className="px-6 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-sm shadow-sm transition-all flex items-center gap-1.5 cursor-pointer"
+                >
+                  <span>Continue</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
+      </div>
+    </div>
+  );
+};

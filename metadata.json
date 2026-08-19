@@ -1,0 +1,6 @@
+{
+  "name": "HomeFix",
+  "description": "Modern home services marketplace for India to book verified electricians, plumbers, AC technicians, cleaners, appliance repair and carpenters.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
