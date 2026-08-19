@@ -29,12 +29,19 @@ export const Navbar: React.FC = () => {
   } = useApp();
 
   const [isCityDropdownOpen, setIsCityDropdownOpen] = useState(false);
+  const [citySearchTerm, setCitySearchTerm] = useState('');
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   const handleCitySelect = (cityName: string) => {
     setSelectedCity(cityName);
     setIsCityDropdownOpen(false);
+    setCitySearchTerm('');
   };
+
+  const filteredCities = cities.filter(c => 
+    c.name.toLowerCase().includes(citySearchTerm.toLowerCase()) ||
+    c.popularLocalities.some(loc => loc.toLowerCase().includes(citySearchTerm.toLowerCase()))
+  );
 
   return (
     <header className="sticky top-0 z-40 bg-white border-b border-slate-200 shadow-xs">
@@ -110,28 +117,45 @@ export const Navbar: React.FC = () => {
               {/* City Menu Dropdown */}
               {isCityDropdownOpen && (
                 <div className="absolute top-full left-0 mt-2 w-72 sm:w-80 bg-white rounded-2xl shadow-2xl border border-slate-200 py-3 z-50 animate-in fade-in slide-in-from-top-2 duration-150">
-                  <div className="px-4 pb-2 border-b border-slate-100">
-                    <p className="text-xs font-bold text-slate-400 uppercase tracking-wider">Select Your City</p>
-                    <p className="text-xs text-slate-500 mt-0.5">Showing verified pros near you</p>
+                  <div className="px-4 pb-2 border-b border-slate-100 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <p className="text-xs font-bold text-slate-400 uppercase tracking-wider">Select Location</p>
+                      <span className="text-[10px] text-blue-600 font-bold">{cities.length} Areas</span>
+                    </div>
+                    <div className="relative">
+                      <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
+                      <input
+                        type="text"
+                        placeholder="Search town, area..."
+                        value={citySearchTerm}
+                        onChange={(e) => setCitySearchTerm(e.target.value)}
+                        className="w-full pl-8 pr-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                        autoFocus
+                      />
+                    </div>
                   </div>
                   <div className="max-h-72 overflow-y-auto py-1">
-                    {cities.map(city => (
-                      <button
-                        key={city.id}
-                        onClick={() => handleCitySelect(city.name)}
-                        className={`w-full text-left px-4 py-2.5 flex items-center justify-between hover:bg-blue-50/70 transition-colors text-sm ${
-                          selectedCity === city.name ? 'bg-blue-50 text-blue-800 font-bold' : 'text-slate-700'
-                        }`}
-                      >
-                        <div>
-                          <p className="font-semibold">{city.name}</p>
-                          <p className="text-xs text-slate-400">{city.activePros}+ Verified Pros</p>
-                        </div>
-                        {selectedCity === city.name && (
-                          <Check className="w-4 h-4 text-blue-600 shrink-0" />
-                        )}
-                      </button>
-                    ))}
+                    {filteredCities.length === 0 ? (
+                      <p className="text-xs text-slate-400 text-center py-4">No matching area found</p>
+                    ) : (
+                      filteredCities.map(city => (
+                        <button
+                          key={city.id}
+                          onClick={() => handleCitySelect(city.name)}
+                          className={`w-full text-left px-4 py-2 flex items-center justify-between hover:bg-blue-50/70 transition-colors text-xs ${
+                            selectedCity.toLowerCase() === city.name.toLowerCase() ? 'bg-blue-50 text-blue-800 font-bold' : 'text-slate-700'
+                          }`}
+                        >
+                          <div>
+                            <p className="font-semibold text-slate-900">{city.name}</p>
+                            <p className="text-[10px] text-slate-400">{city.activePros}+ Pros • {city.popularLocalities.slice(0, 2).join(', ')}</p>
+                          </div>
+                          {selectedCity.toLowerCase() === city.name.toLowerCase() && (
+                            <Check className="w-4 h-4 text-blue-600 shrink-0" />
+                          )}
+                        </button>
+                      ))
+                    )}
                   </div>
                 </div>
               )}

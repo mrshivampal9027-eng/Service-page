@@ -43,9 +43,12 @@ interface AppContextType {
   activeTrackBookingId: string | null;
   isEmergencyFlow: boolean;
   
-  // Admin View state
+  // Admin & Page View states
   isAdminOpen: boolean;
   setIsAdminOpen: (open: boolean) => void;
+  isBecomeProPageOpen: boolean;
+  setIsBecomeProPageOpen: (open: boolean) => void;
+  openBecomeProPage: () => void;
   
   // Policy Modal state
   activePolicyType: 'terms' | 'privacy' | 'cancellation' | 'refund' | 'guarantee' | null;
@@ -79,18 +82,22 @@ interface AppContextType {
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
-const BOOKINGS_STORAGE_KEY = 'homefix_bookings_v1';
-const TECHNICIANS_STORAGE_KEY = 'homefix_technicians_v1';
-const PARTNERS_STORAGE_KEY = 'homefix_partners_v1';
-const REVIEWS_STORAGE_KEY = 'homefix_reviews_v1';
-const CITY_STORAGE_KEY = 'homefix_city_v1';
+const BOOKINGS_STORAGE_KEY = 'homefix_bookings_v2';
+const TECHNICIANS_STORAGE_KEY = 'homefix_technicians_v2';
+const PARTNERS_STORAGE_KEY = 'homefix_partners_v2';
+const REVIEWS_STORAGE_KEY = 'homefix_reviews_v2';
+const CITY_STORAGE_KEY = 'homefix_city_v2';
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [selectedCity, setSelectedCityState] = useState<string>(() => {
     try {
-      return localStorage.getItem(CITY_STORAGE_KEY) || 'Delhi NCR';
+      const saved = localStorage.getItem(CITY_STORAGE_KEY);
+      if (saved && CITIES_DATA.some(c => c.name.toLowerCase() === saved.toLowerCase())) {
+        return saved;
+      }
+      return 'Etawah';
     } catch {
-      return 'Delhi NCR';
+      return 'Etawah';
     }
   });
 
@@ -139,6 +146,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [isEmergencyFlow, setIsEmergencyFlow] = useState<boolean>(false);
   const [activePolicyType, setActivePolicyType] = useState<'terms' | 'privacy' | 'cancellation' | 'refund' | 'guarantee' | null>(null);
   const [isAdminOpen, setIsAdminOpen] = useState<boolean>(false);
+  const [isBecomeProPageOpen, setIsBecomeProPageOpen] = useState<boolean>(false);
 
   // Toasts
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -218,11 +226,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const openBecomeProModal = () => {
-    setActiveModal('become-pro');
+    setIsBecomeProPageOpen(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const openBecomeProPage = () => {
+    setIsBecomeProPageOpen(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const openEmergencyModal = () => {
-    setActiveModal('emergency');
+    openBooking('electrician', undefined, true);
   };
 
   const openReviewModal = () => {
@@ -432,6 +446,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         isEmergencyFlow,
         isAdminOpen,
         setIsAdminOpen,
+        isBecomeProPageOpen,
+        setIsBecomeProPageOpen,
+        openBecomeProPage,
         activePolicyType,
         toasts,
         showToast,

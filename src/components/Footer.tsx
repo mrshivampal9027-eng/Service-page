@@ -20,7 +20,9 @@ export const Footer: React.FC = () => {
     services, 
     cities, 
     openBooking, 
-    openModal, 
+    openTrackModal,
+    openBecomeProPage,
+    openPolicyModal,
     setIsAdminOpen, 
     setSelectedCity,
     selectedCity 
@@ -148,7 +150,7 @@ export const Footer: React.FC = () => {
             <ul className="space-y-2 text-slate-400">
               <li>
                 <button
-                  onClick={() => openModal('become-pro')}
+                  onClick={() => openBecomeProPage()}
                   className="hover:text-blue-400 transition-colors text-left font-bold text-white flex items-center gap-1 cursor-pointer"
                 >
                   <span>Become a Partner Pro</span>
@@ -157,7 +159,7 @@ export const Footer: React.FC = () => {
               </li>
               <li>
                 <button
-                  onClick={() => openModal('track')}
+                  onClick={() => openTrackModal()}
                   className="hover:text-blue-400 transition-colors text-left cursor-pointer"
                 >
                   Track Existing Booking
@@ -165,7 +167,7 @@ export const Footer: React.FC = () => {
               </li>
               <li>
                 <button
-                  onClick={() => openModal('terms')}
+                  onClick={() => openPolicyModal('terms')}
                   className="hover:text-blue-400 transition-colors text-left cursor-pointer"
                 >
                   Terms & Conditions
@@ -173,7 +175,7 @@ export const Footer: React.FC = () => {
               </li>
               <li>
                 <button
-                  onClick={() => openModal('privacy')}
+                  onClick={() => openPolicyModal('privacy')}
                   className="hover:text-blue-400 transition-colors text-left cursor-pointer"
                 >
                   Privacy Policy
@@ -181,7 +183,7 @@ export const Footer: React.FC = () => {
               </li>
               <li>
                 <button
-                  onClick={() => openModal('refund')}
+                  onClick={() => openPolicyModal('refund')}
                   className="hover:text-blue-400 transition-colors text-left cursor-pointer"
                 >
                   Cancellation & Refund Policy

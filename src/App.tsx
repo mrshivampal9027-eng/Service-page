@@ -19,16 +19,26 @@ import { ServiceDetailModal } from './components/ServiceDetailModal';
 import { ReviewModal } from './components/ReviewModal';
 import { LegalModal } from './components/LegalModal';
 import { AdminDashboard } from './components/AdminDashboard';
+import { BecomeAProPage } from './components/BecomeAProPage';
 import { ToastContainer } from './components/ToastContainer';
 
 const MainContent: React.FC = () => {
-  const { isAdminOpen } = useApp();
+  const { isAdminOpen, isBecomeProPageOpen } = useApp();
 
   if (isAdminOpen) {
     return (
       <div className="min-h-screen bg-slate-950 font-sans text-slate-100 selection:bg-teal-500 selection:text-white">
         <ToastContainer />
         <AdminDashboard />
+      </div>
+    );
+  }
+
+  if (isBecomeProPageOpen) {
+    return (
+      <div className="min-h-screen bg-slate-50 font-sans text-slate-900 selection:bg-blue-600 selection:text-white">
+        <ToastContainer />
+        <BecomeAProPage />
       </div>
     );
   }

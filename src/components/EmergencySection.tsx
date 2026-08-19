@@ -9,7 +9,9 @@ import {
   Lock, 
   Wind, 
   ArrowRight,
-  ShieldAlert
+  ShieldAlert,
+  Sparkles,
+  CheckCircle2
 } from 'lucide-react';
 
 export const EmergencySection: React.FC = () => {
@@ -24,53 +26,58 @@ export const EmergencySection: React.FC = () => {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         
         {/* Modern Clean Emergency Card matching Professional Polish theme */}
-        <div className="bg-red-50 border border-red-100 rounded-3xl p-6 sm:p-8 lg:p-10 shadow-sm flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6">
-          <div className="space-y-2 max-w-2xl">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-red-100/80 text-red-800 text-xs font-bold uppercase tracking-wider">
-              <Clock className="w-3.5 h-3.5 text-red-600 animate-spin" />
-              60-Min Dispatch in {selectedCity}
+        <div className="bg-red-50 border-2 border-red-200 rounded-3xl p-6 sm:p-8 lg:p-10 shadow-md flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6">
+          <div className="space-y-3 max-w-2xl">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-red-600 text-white text-xs font-bold uppercase tracking-wider shadow-xs">
+                <Clock className="w-3.5 h-3.5 animate-spin" />
+                60-Min Dispatch in {selectedCity}
+              </span>
+              <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-red-100 border border-red-300 text-red-900 text-xs font-extrabold">
+                Emergency Rate: ₹1,000 Flat
+              </span>
             </div>
             
             <h3 className="text-2xl sm:text-3xl font-extrabold text-red-950 tracking-tight">
-              Need Help Urgently?
+              Need Immediate Home Help?
             </h3>
             
-            <p className="text-sm sm:text-base text-red-800/90 leading-relaxed">
-              Request an emergency technician for repairs within 60 minutes. Immediate assistance for power tripping, pipe bursts, lock jams, and sudden AC failures.
+            <p className="text-sm sm:text-base text-red-900/90 leading-relaxed">
+              Book a prioritized emergency technician for quick arrival within 60 minutes. Fixed flat rate of <strong className="text-red-950 font-black">₹1,000</strong> covers 60-min express arrival, diagnosis, and emergency repair labor for power cuts, leakages, and breakdowns.
             </p>
 
             {/* Quick emergency chips */}
-            <div className="flex flex-wrap gap-2 pt-2">
+            <div className="flex flex-wrap gap-2 pt-1">
               <button
                 onClick={() => handleEmergencyBook('electrician')}
-                className="px-3 py-1.5 rounded-full bg-white/80 hover:bg-white border border-red-200 text-red-900 text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5"
+                className="px-3.5 py-2 rounded-full bg-white hover:bg-red-100/70 border border-red-300 text-red-950 text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 shadow-xs hover:scale-[1.02]"
               >
                 <Zap className="w-3.5 h-3.5 text-amber-500" />
-                <span>Power Short Circuit</span>
+                <span>Power Short Circuit (₹1,000)</span>
               </button>
 
               <button
                 onClick={() => handleEmergencyBook('plumbing')}
-                className="px-3 py-1.5 rounded-full bg-white/80 hover:bg-white border border-red-200 text-red-900 text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5"
+                className="px-3.5 py-2 rounded-full bg-white hover:bg-red-100/70 border border-red-300 text-red-950 text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 shadow-xs hover:scale-[1.02]"
               >
                 <Droplet className="w-3.5 h-3.5 text-cyan-600" />
-                <span>Pipe / Tap Leakage</span>
+                <span>Pipe Burst / Leak (₹1,000)</span>
               </button>
 
               <button
                 onClick={() => handleEmergencyBook('ac-repair')}
-                className="px-3 py-1.5 rounded-full bg-white/80 hover:bg-white border border-red-200 text-red-900 text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5"
+                className="px-3.5 py-2 rounded-full bg-white hover:bg-red-100/70 border border-red-300 text-red-950 text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 shadow-xs hover:scale-[1.02]"
               >
                 <Wind className="w-3.5 h-3.5 text-blue-600" />
-                <span>AC Cooling Breakdown</span>
+                <span>AC Cooling Breakdown (₹1,000)</span>
               </button>
 
               <button
                 onClick={() => handleEmergencyBook('carpenter')}
-                className="px-3 py-1.5 rounded-full bg-white/80 hover:bg-white border border-red-200 text-red-900 text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5"
+                className="px-3.5 py-2 rounded-full bg-white hover:bg-red-100/70 border border-red-300 text-red-950 text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 shadow-xs hover:scale-[1.02]"
               >
                 <Lock className="w-3.5 h-3.5 text-red-600" />
-                <span>Door Lock Jammed</span>
+                <span>Door Lock Jammed (₹1,000)</span>
               </button>
             </div>
           </div>
@@ -78,15 +85,15 @@ export const EmergencySection: React.FC = () => {
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full lg:w-auto shrink-0">
             <button
               onClick={() => handleEmergencyBook('electrician')}
-              className="bg-red-600 hover:bg-red-700 active:bg-red-800 text-white px-7 py-3 rounded-full font-bold text-sm shadow-md shadow-red-200 transition-all hover:scale-[1.02] cursor-pointer flex items-center justify-center gap-2"
+              className="bg-red-600 hover:bg-red-700 active:bg-red-800 text-white px-8 py-3.5 rounded-full font-black text-sm sm:text-base shadow-lg shadow-red-300 transition-all hover:scale-[1.02] cursor-pointer flex items-center justify-center gap-2"
             >
               <Clock className="w-4 h-4" />
-              <span>Request Emergency</span>
+              <span>Book Emergency @ ₹1,000</span>
             </button>
 
             <a
               href="tel:18004663349"
-              className="bg-white hover:bg-red-100/50 border border-red-200 text-red-900 px-5 py-3 rounded-full font-bold text-xs flex items-center justify-center gap-1.5 transition-colors"
+              className="bg-white hover:bg-red-100/60 border-2 border-red-300 text-red-950 px-5 py-3.5 rounded-full font-bold text-xs flex items-center justify-center gap-1.5 transition-colors shadow-xs"
             >
               <PhoneCall className="w-4 h-4 text-red-600" />
               <span>1800-HOME-FIX</span>

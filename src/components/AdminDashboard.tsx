@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import { Booking, BookingStatus, Technician, PartnerApplication, ServiceCategoryType } from '../types';
 import { ServiceIcon } from './ServiceIcon';
@@ -25,8 +25,19 @@ import {
   Check, 
   Briefcase, 
   Layers,
-  Settings
+  Settings,
+  Lock,
+  Unlock,
+  KeyRound,
+  Eye,
+  EyeOff,
+  LogOut,
+  ShieldAlert
 } from 'lucide-react';
+import { motion } from 'motion/react';
+
+// SECRET ADMIN PASSWORD REQUESTED BY USER
+const MASTER_ADMIN_PASSWORD = 'Shivam@001';
 
 export const AdminDashboard: React.FC = () => {
   const { 
@@ -42,6 +53,15 @@ export const AdminDashboard: React.FC = () => {
     updateTechnicianAvailability,
     showToast 
   } = useApp();
+
+  // Authentication State
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
+    return sessionStorage.getItem('homefix_admin_auth') === 'true';
+  });
+  const [passwordInput, setPasswordInput] = useState<string>('');
+  const [showPassword, setShowPassword] = useState<boolean>(false);
+  const [authError, setAuthError] = useState<string>('');
+  const [isShaking, setIsShaking] = useState<boolean>(false);
 
   const [activeTab, setActiveTab] = useState<'bookings' | 'technicians' | 'partners' | 'services'>('bookings');
   
@@ -75,6 +95,29 @@ export const AdminDashboard: React.FC = () => {
     return matchesStatus && matchesSearch;
   });
 
+  const handleLogin = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (passwordInput === MASTER_ADMIN_PASSWORD) {
+      setIsAuthenticated(true);
+      sessionStorage.setItem('homefix_admin_auth', 'true');
+      setAuthError('');
+      setPasswordInput('');
+      showToast('Admin Access Granted. Welcome Shivam!', 'success');
+    } else {
+      setAuthError('Access Denied: Incorrect administrator password.');
+      setIsShaking(true);
+      setTimeout(() => setIsShaking(false), 500);
+      showToast('Incorrect password. Access denied.', 'error');
+    }
+  };
+
+  const handleLogout = () => {
+    setIsAuthenticated(false);
+    sessionStorage.removeItem('homefix_admin_auth');
+    setPasswordInput('');
+    showToast('Admin portal locked.', 'info');
+  };
+
   const handleOpenAssignModal = (b: Booking) => {
     setAssignModalBooking(b);
     setSelectedTechForAssign(b.assignedTechnician?.id || technicians[0]?.id || '');
@@ -87,11 +130,94 @@ export const AdminDashboard: React.FC = () => {
     }
   };
 
+  // IF NOT AUTHENTICATED: SHOW LOCKED ADMIN SCREEN
+  if (!isAuthenticated) {
+    return (
+      <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-4">
+        <motion.div
+          animate={isShaking ? { x: [-10, 10, -8, 8, -4, 4, 0] } : {}}
+          transition={{ duration: 0.4 }}
+          className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl p-8 shadow-2xl shadow-black/80 space-y-6"
+        >
+          {/* Header Icon & Branding */}
+          <div className="text-center space-y-2">
+            <div className="w-16 h-16 rounded-2xl bg-blue-600/20 border border-blue-500/30 text-blue-400 mx-auto flex items-center justify-center shadow-inner">
+              <Lock className="w-8 h-8" />
+            </div>
+            <h2 className="text-2xl font-black text-white tracking-tight">
+              HomeFix Admin Portal
+            </h2>
+            <p className="text-xs text-slate-400">
+              Restricted Operations Area • Enter Administrator Password to Unlock
+            </p>
+          </div>
+
+          {/* Password Form */}
+          <form onSubmit={handleLogin} className="space-y-4">
+            <div className="space-y-1.5">
+              <label className="block text-xs font-bold text-slate-300">
+                Administrator Password
+              </label>
+              <div className="relative">
+                <KeyRound className="w-4 h-4 text-slate-500 absolute left-3.5 top-3.5" />
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  value={passwordInput}
+                  onChange={(e) => {
+                    setPasswordInput(e.target.value);
+                    if (authError) setAuthError('');
+                  }}
+                  placeholder="Enter admin password..."
+                  autoFocus
+                  className="w-full pl-10 pr-10 py-3 rounded-xl bg-slate-800 border border-slate-700 text-sm font-medium text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="absolute right-3 top-3 text-slate-400 hover:text-white cursor-pointer"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
+
+            {authError && (
+              <div className="p-3 rounded-xl bg-rose-950/60 border border-rose-800 text-rose-300 text-xs flex items-center gap-2">
+                <ShieldAlert className="w-4 h-4 shrink-0 text-rose-400" />
+                <span>{authError}</span>
+              </div>
+            )}
+
+            <button
+              type="submit"
+              className="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white font-bold text-sm shadow-lg shadow-blue-500/20 transition-all cursor-pointer flex items-center justify-center gap-2"
+            >
+              <Unlock className="w-4 h-4" />
+              <span>Unlock Admin Panel</span>
+            </button>
+          </form>
+
+          {/* Back to Customer website */}
+          <div className="pt-4 border-t border-slate-800 text-center">
+            <button
+              onClick={() => setIsAdminOpen(false)}
+              className="text-xs text-slate-400 hover:text-slate-200 transition-colors inline-flex items-center gap-1.5 cursor-pointer font-medium"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>Return to Customer Website</span>
+            </button>
+          </div>
+        </motion.div>
+      </div>
+    );
+  }
+
+  // IF AUTHENTICATED: SHOW FULL OPERATIONS DASHBOARD
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 font-sans pb-20">
       
       {/* Admin Top Navigation */}
-      <header className="bg-slate-900 border-b border-slate-800 sticky top-0 z-30 px-4 sm:px-8 py-3.5 flex items-center justify-between">
+      <header className="bg-slate-900 border-b border-slate-800 sticky top-0 z-30 px-4 sm:px-8 py-3.5 flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <button
             onClick={() => setIsAdminOpen(false)}
@@ -111,31 +237,42 @@ export const AdminDashboard: React.FC = () => {
           </div>
         </div>
 
-        {/* Tab Switcher */}
-        <div className="flex items-center gap-1.5 bg-slate-800 p-1 rounded-xl text-xs font-bold">
+        {/* Tab Switcher & Logout */}
+        <div className="flex items-center gap-3">
+          <div className="flex items-center gap-1.5 bg-slate-800 p-1 rounded-xl text-xs font-bold">
+            <button
+              onClick={() => setActiveTab('bookings')}
+              className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
+                activeTab === 'bookings' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              Bookings ({bookings.length})
+            </button>
+            <button
+              onClick={() => setActiveTab('technicians')}
+              className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
+                activeTab === 'technicians' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              Technicians ({technicians.length})
+            </button>
+            <button
+              onClick={() => setActiveTab('partners')}
+              className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
+                activeTab === 'partners' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              Applications ({partnerApplications.length})
+            </button>
+          </div>
+
           <button
-            onClick={() => setActiveTab('bookings')}
-            className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
-              activeTab === 'bookings' ? 'bg-teal-600 text-white' : 'text-slate-400 hover:text-white'
-            }`}
+            onClick={handleLogout}
+            className="px-3 py-1.5 rounded-xl bg-rose-950/80 hover:bg-rose-900 border border-rose-800 text-rose-300 hover:text-white text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+            title="Lock & Logout Admin Panel"
           >
-            Bookings ({bookings.length})
-          </button>
-          <button
-            onClick={() => setActiveTab('technicians')}
-            className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
-              activeTab === 'technicians' ? 'bg-teal-600 text-white' : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            Technicians ({technicians.length})
-          </button>
-          <button
-            onClick={() => setActiveTab('partners')}
-            className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
-              activeTab === 'partners' ? 'bg-teal-600 text-white' : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            Applications ({partnerApplications.length})
+            <Lock className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Lock Panel</span>
           </button>
         </div>
       </header>
@@ -148,7 +285,7 @@ export const AdminDashboard: React.FC = () => {
           <div className="p-4 sm:p-5 rounded-2xl bg-slate-900 border border-slate-800 space-y-1">
             <span className="text-xs text-slate-400 font-semibold">Total GMV (Bookings)</span>
             <p className="text-2xl font-black text-white">₹{totalRevenue.toLocaleString('en-IN')}</p>
-            <p className="text-[11px] text-teal-400 font-semibold">{bookings.length} Total Bookings</p>
+            <p className="text-[11px] text-blue-400 font-semibold">{bookings.length} Total Bookings</p>
           </div>
 
           <div className="p-4 sm:p-5 rounded-2xl bg-slate-900 border border-slate-800 space-y-1">
@@ -183,7 +320,7 @@ export const AdminDashboard: React.FC = () => {
                   placeholder="Search ID, Customer, Phone, Trade..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full pl-10 pr-4 py-2 rounded-xl bg-slate-800 border border-slate-700 text-xs text-white focus:outline-none focus:ring-2 focus:ring-teal-500"
+                  className="w-full pl-10 pr-4 py-2 rounded-xl bg-slate-800 border border-slate-700 text-xs text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
               </div>
 
@@ -194,7 +331,7 @@ export const AdminDashboard: React.FC = () => {
                     key={st}
                     onClick={() => setStatusFilter(st)}
                     className={`px-3 py-1.5 rounded-lg text-xs font-bold capitalize transition-colors shrink-0 cursor-pointer ${
-                      statusFilter === st ? 'bg-teal-600 text-white' : 'bg-slate-800 text-slate-400 hover:text-white'
+                      statusFilter === st ? 'bg-blue-600 text-white' : 'bg-slate-800 text-slate-400 hover:text-white'
                     }`}
                   >
                     {st.replace(/_/g, ' ')}
@@ -239,7 +376,7 @@ export const AdminDashboard: React.FC = () => {
                         <select
                           value={booking.status}
                           onChange={(e) => updateBookingStatus(booking.id, e.target.value as BookingStatus)}
-                          className="bg-slate-800 text-xs font-bold text-teal-300 border border-slate-700 rounded-xl px-3 py-1.5 focus:outline-none capitalize cursor-pointer"
+                          className="bg-slate-800 text-xs font-bold text-blue-300 border border-slate-700 rounded-xl px-3 py-1.5 focus:outline-none capitalize cursor-pointer"
                         >
                           <option value="received">Received</option>
                           <option value="assigned">Assigned</option>
@@ -258,7 +395,7 @@ export const AdminDashboard: React.FC = () => {
                         <span className="text-slate-500 font-semibold block uppercase text-[10px]">Customer</span>
                         <p className="font-bold text-white">{booking.customer.name}</p>
                         <p className="text-slate-400 flex items-center gap-1">
-                          <Phone className="w-3 h-3 text-teal-400" />
+                          <Phone className="w-3 h-3 text-blue-400" />
                           +91 {booking.customer.phone}
                         </p>
                         <p className="text-slate-500 truncate">{booking.customer.email || 'No email provided'}</p>
@@ -268,11 +405,11 @@ export const AdminDashboard: React.FC = () => {
                       <div className="space-y-1">
                         <span className="text-slate-500 font-semibold block uppercase text-[10px]">Schedule & Address</span>
                         <p className="font-bold text-white flex items-center gap-1">
-                          <Calendar className="w-3 h-3 text-teal-400" />
+                          <Calendar className="w-3 h-3 text-blue-400" />
                           {booking.scheduledDate} • {booking.timeSlot}
                         </p>
                         <p className="text-slate-400 flex items-center gap-1">
-                          <MapPin className="w-3 h-3 text-teal-400 shrink-0" />
+                          <MapPin className="w-3 h-3 text-blue-400 shrink-0" />
                           <span className="truncate">{booking.address.houseNo}, {booking.address.area}, {booking.address.city}</span>
                         </p>
                       </div>
@@ -286,7 +423,7 @@ export const AdminDashboard: React.FC = () => {
                           </p>
                           <button
                             onClick={() => handleOpenAssignModal(booking)}
-                            className="text-[11px] text-teal-400 hover:text-teal-300 font-bold underline cursor-pointer"
+                            className="text-[11px] text-blue-400 hover:text-blue-300 font-bold underline cursor-pointer"
                           >
                             Reassign
                           </button>
@@ -318,7 +455,7 @@ export const AdminDashboard: React.FC = () => {
           <div className="space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="text-base font-bold text-white">Verified Technician Fleet</h3>
-              <span className="text-xs text-teal-400 font-bold">{technicians.length} Registered Pros</span>
+              <span className="text-xs text-blue-400 font-bold">{technicians.length} Registered Pros</span>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -331,7 +468,7 @@ export const AdminDashboard: React.FC = () => {
                     <img
                       src={tech.photo}
                       alt={tech.name}
-                      className="w-12 h-12 rounded-xl object-cover border border-teal-500/50"
+                      className="w-12 h-12 rounded-xl object-cover border border-blue-500/50"
                     />
                     <div>
                       <h4 className="font-bold text-white text-sm">{tech.name}</h4>
@@ -407,7 +544,7 @@ export const AdminDashboard: React.FC = () => {
                   <div className="space-y-1 text-xs">
                     <div className="flex items-center gap-2">
                       <span className="font-bold text-white text-sm">{app.name}</span>
-                      <span className="bg-slate-800 text-teal-400 font-bold px-2 py-0.5 rounded uppercase text-[10px]">
+                      <span className="bg-slate-800 text-blue-400 font-bold px-2 py-0.5 rounded uppercase text-[10px]">
                         {app.serviceCategory}
                       </span>
                       <span className="text-slate-500 font-mono text-[11px]">{app.id}</span>
@@ -417,6 +554,11 @@ export const AdminDashboard: React.FC = () => {
                     </p>
                     <p className="text-slate-500">
                       Localities: {app.areasServed} • ID: {app.idProofType} ({app.idProofNumber})
+                      {app.idProofFileName && (
+                        <span className="ml-2 text-teal-400 font-medium inline-flex items-center gap-1">
+                          • Doc: {app.idProofFileName}
+                        </span>
+                      )}
                     </p>
                   </div>
 
@@ -435,7 +577,7 @@ export const AdminDashboard: React.FC = () => {
                       <div className="flex items-center gap-1.5">
                         <button
                           onClick={() => updatePartnerStatus(app.id, 'approved')}
-                          className="px-3 py-1.5 bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs rounded-xl shadow-xs cursor-pointer flex items-center gap-1"
+                          className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl shadow-xs cursor-pointer flex items-center gap-1"
                         >
                           <Check className="w-3.5 h-3.5" />
                           <span>Approve</span>
@@ -496,7 +638,7 @@ export const AdminDashboard: React.FC = () => {
               </button>
               <button
                 onClick={handleConfirmAssign}
-                className="px-5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold"
+                className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold"
               >
                 Confirm Assignment
               </button>

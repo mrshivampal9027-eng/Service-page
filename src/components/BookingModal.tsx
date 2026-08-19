@@ -96,9 +96,15 @@ export const BookingModal: React.FC = () => {
       setCategory(initialCat);
       setCity(selectedCity);
 
-      // Default date to today or tomorrow
+      // Default date to today
       const todayStr = new Date().toISOString().split('T')[0];
       setSelectedDate(todayStr);
+
+      if (isEmergencyFlow) {
+        setSelectedSlot('60-Min Express Emergency Arrival (Immediate Dispatch)');
+      } else {
+        setSelectedSlot('09:00 AM - 12:00 PM (Morning)');
+      }
 
       const targetService = services.find(s => s.id === initialCat);
       if (targetService) {
@@ -117,7 +123,7 @@ export const BookingModal: React.FC = () => {
       }
       setStep(1);
     }
-  }, [activeModal, selectedCategoryForBooking, selectedSubServiceForBooking, selectedCity]);
+  }, [activeModal, selectedCategoryForBooking, selectedSubServiceForBooking, selectedCity, isEmergencyFlow]);
 
   if (activeModal !== 'booking') return null;
 
@@ -148,13 +154,13 @@ export const BookingModal: React.FC = () => {
   };
 
   // Pricing calculations
-  const itemsSubtotal = selectedItems.reduce(
-    (acc, item) => acc + item.subService.price * item.quantity, 
-    0
-  );
-  const visitingFee = itemsSubtotal > 199 ? 0 : 49;
-  const safetyFee = 49;
-  const grossTotal = itemsSubtotal + visitingFee + safetyFee;
+  const EMERGENCY_FIXED_RATE = 1000;
+  const itemsSubtotal = isEmergencyFlow 
+    ? EMERGENCY_FIXED_RATE 
+    : selectedItems.reduce((acc, item) => acc + item.subService.price * item.quantity, 0);
+  const visitingFee = isEmergencyFlow ? 0 : (itemsSubtotal > 199 ? 0 : 49);
+  const safetyFee = isEmergencyFlow ? 0 : 49;
+  const grossTotal = isEmergencyFlow ? EMERGENCY_FIXED_RATE : (itemsSubtotal + visitingFee + safetyFee);
   const finalAmount = Math.max(0, grossTotal - appliedDiscount);
 
   // Apply discount coupon
@@ -673,8 +679,24 @@ export const BookingModal: React.FC = () => {
             <div className="space-y-4">
               <div>
                 <h3 className="text-base font-bold text-slate-900">5. Select Date & Time Slot</h3>
-                <p className="text-xs text-slate-500">Pick a convenient schedule for doorstep arrival</p>
+                <p className="text-xs text-slate-500">
+                  {isEmergencyFlow 
+                    ? 'Emergency 60-minute express arrival is prioritized for immediate dispatch' 
+                    : 'Pick a convenient schedule for doorstep arrival'}
+                </p>
               </div>
+
+              {isEmergencyFlow && (
+                <div className="p-3.5 bg-red-50 border border-red-200 rounded-2xl flex items-center gap-3 text-xs text-red-950">
+                  <div className="w-8 h-8 rounded-full bg-red-600 text-white flex items-center justify-center shrink-0 font-bold">
+                    <Clock className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <p className="font-bold text-red-900">Emergency Dispatch Active (₹1,000 Flat)</p>
+                    <p className="text-red-700">A verified technician will arrive within 60 minutes in {city}.</p>
+                  </div>
+                </div>
+              )}
 
               {/* Date selection pills */}
               <div className="space-y-2">
@@ -682,11 +704,11 @@ export const BookingModal: React.FC = () => {
                 <div className="grid grid-cols-3 gap-2">
                   {(() => {
                     const dates = [];
-                    for (let i = 0; i < 3; i++) {
+                    for (let i = 0; i < (isEmergencyFlow ? 1 : 3); i++) {
                       const d = new Date();
                       d.setDate(d.getDate() + i);
                       const iso = d.toISOString().split('T')[0];
-                      const label = i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
+                      const label = i === 0 ? (isEmergencyFlow ? 'Today (Urgent)' : 'Today') : i === 1 ? 'Tomorrow' : d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
                       dates.push({ iso, label, sub: d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) });
                     }
                     return dates.map(item => {
@@ -715,13 +737,16 @@ export const BookingModal: React.FC = () => {
               {/* Time Slots */}
               <div className="space-y-2 pt-2">
                 <label className="block text-xs font-bold text-slate-700">Preferred Time Window</label>
-                <div className="grid grid-cols-2 gap-2">
-                  {[
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {(isEmergencyFlow ? [
+                    '60-Min Express Emergency Arrival (Immediate Dispatch)',
+                    'Within 2 Hours (Urgent Priority)'
+                  ] : [
                     '09:00 AM - 12:00 PM (Morning)',
                     '12:00 PM - 03:00 PM (Afternoon)',
                     '03:00 PM - 06:00 PM (Evening)',
                     '06:00 PM - 08:30 PM (Late Slot)'
-                  ].map(slot => {
+                  ]).map(slot => {
                     const isSelected = selectedSlot === slot;
                     return (
                       <button
@@ -774,30 +799,45 @@ export const BookingModal: React.FC = () => {
                     <p className="text-xs font-bold text-slate-900">{currentCategoryData.name}</p>
                     <p className="text-[11px] text-slate-500">{selectedDate} • {selectedSlot}</p>
                   </div>
-                  <span className="text-xs bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded">
-                    Verified Pro
-                  </span>
+                  {isEmergencyFlow ? (
+                    <span className="text-xs bg-red-600 text-white font-black px-2.5 py-0.5 rounded-full uppercase tracking-wider">
+                      Emergency Rate: ₹1,000
+                    </span>
+                  ) : (
+                    <span className="text-xs bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded">
+                      Verified Pro
+                    </span>
+                  )}
                 </div>
 
                 {/* Items */}
                 <div className="space-y-1.5 text-xs text-slate-700">
-                  {selectedItems.map(item => (
-                    <div key={item.subService.id} className="flex items-center justify-between">
-                      <span>{item.subService.name} (x{item.quantity})</span>
-                      <span className="font-bold">₹{item.subService.price * item.quantity}</span>
+                  {isEmergencyFlow ? (
+                    <div className="flex items-center justify-between py-1 font-bold text-slate-900">
+                      <span>🚨 60-Minute Priority Emergency Dispatch & Repair</span>
+                      <span className="text-base text-red-600 font-black">₹1,000</span>
                     </div>
-                  ))}
+                  ) : (
+                    selectedItems.map(item => (
+                      <div key={item.subService.id} className="flex items-center justify-between">
+                        <span>{item.subService.name} (x{item.quantity})</span>
+                        <span className="font-bold">₹{item.subService.price * item.quantity}</span>
+                      </div>
+                    ))
+                  )}
 
                   <div className="flex items-center justify-between text-slate-500 pt-1 border-t border-slate-200">
                     <span>Doorstep Visiting & Diagnosis Fee</span>
                     <span className="font-semibold text-emerald-600">
-                      {visitingFee === 0 ? 'FREE (Waived)' : `₹${visitingFee}`}
+                      {isEmergencyFlow ? 'FREE (Included in Emergency ₹1,000 Rate)' : (visitingFee === 0 ? 'FREE (Waived)' : `₹${visitingFee}`)}
                     </span>
                   </div>
 
                   <div className="flex items-center justify-between text-slate-500">
                     <span>Safety, Sanitization & Consumables Fee</span>
-                    <span className="font-semibold">₹{safetyFee}</span>
+                    <span className="font-semibold">
+                      {isEmergencyFlow ? 'FREE (Included)' : `₹${safetyFee}`}
+                    </span>
                   </div>
 
                   {appliedDiscount > 0 && (
@@ -812,9 +852,11 @@ export const BookingModal: React.FC = () => {
                 <div className="pt-2 border-t border-slate-300 flex items-baseline justify-between">
                   <div>
                     <span className="text-xs font-bold text-slate-900">Total Payable Amount</span>
-                    <p className="text-[10px] text-slate-500">Includes all taxes & standard 30-day warranty</p>
+                    <p className="text-[10px] text-slate-500">
+                      {isEmergencyFlow ? 'Flat ₹1,000 emergency rate with 30-day warranty' : 'Includes all taxes & standard 30-day warranty'}
+                    </p>
                   </div>
-                  <span className="text-xl font-black text-teal-700">₹{finalAmount}</span>
+                  <span className="text-2xl font-black text-teal-700">₹{finalAmount}</span>
                 </div>
               </div>
 

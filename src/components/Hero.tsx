@@ -246,7 +246,7 @@ export const Hero: React.FC = () => {
                   className="w-full py-2.5 rounded-full bg-red-500/15 hover:bg-red-500/25 border border-red-500/30 text-red-300 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <Clock className="w-3.5 h-3.5 text-red-400" />
-                  <span>Need Immediate Assistance? Get Emergency Pro in 60 Mins</span>
+                  <span>Need Immediate Assistance? Get Emergency Pro in 60 Mins @ ₹1,000</span>
                 </button>
               </div>
 

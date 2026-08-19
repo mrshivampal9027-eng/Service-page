@@ -146,6 +146,7 @@ export interface PartnerApplication {
   areasServed: string;
   idProofType: string;
   idProofNumber: string;
+  idProofFileName?: string;
   status: 'pending' | 'approved' | 'rejected';
   appliedDate: string;
 }

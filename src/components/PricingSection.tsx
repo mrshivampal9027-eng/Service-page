@@ -15,6 +15,7 @@ export const PricingSection: React.FC = () => {
   const { openBooking, services } = useApp();
 
   const pricingList = [
+    { name: '🚨 60-Min Emergency Fast-Track Fix', price: '₹1,000', original: '₹1,499', cat: 'electrician', isEmergency: true, time: '60 mins', badge: 'Emergency Priority' },
     { name: 'AC General Jet Service', price: '₹499', original: '₹699', cat: 'ac-repair', time: '45 mins', badge: 'Popular' },
     { name: 'Electrician Visit & Minor Fix', price: '₹199', original: '₹299', cat: 'electrician', time: '30 mins' },
     { name: 'Plumbing Tap & Leak Repair', price: '₹199', original: '₹299', cat: 'plumbing', time: '30 mins' },
@@ -77,7 +78,7 @@ export const PricingSection: React.FC = () => {
                 </div>
 
                 <button
-                  onClick={() => openBooking(item.cat as any)}
+                  onClick={() => openBooking(item.cat as any, undefined, (item as any).isEmergency)}
                   className="p-2 rounded-full bg-blue-600 hover:bg-blue-700 text-white shadow-md shadow-blue-200 transition-transform hover:scale-105 cursor-pointer"
                   title="Book this service"
                 >
