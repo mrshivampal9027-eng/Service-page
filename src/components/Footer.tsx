@@ -1,5 +1,6 @@
 import React from 'react';
 import { useApp } from '../context/AppContext';
+import { WebsiteQRCodeSection } from './WebsiteQRCodeSection';
 import { 
   ShieldCheck, 
   Phone, 
@@ -202,6 +203,9 @@ export const Footer: React.FC = () => {
           </div>
 
         </div>
+
+        {/* Website Link & QR Code Section */}
+        <WebsiteQRCodeSection />
 
         {/* Bottom Copyright */}
         <div className="pt-8 border-t border-slate-900 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">

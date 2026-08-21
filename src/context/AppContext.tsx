@@ -18,6 +18,16 @@ import {
   SERVICES_DATA, 
   TECHNICIANS_DATA 
 } from '../data/mockData';
+import {
+  subscribeToBookings,
+  syncBookingToFirestore,
+  updateBookingStatusInFirestore,
+  subscribeToPartnerApplications,
+  syncPartnerApplicationToFirestore,
+  updatePartnerApplicationStatusInFirestore,
+  subscribeToReviews,
+  syncReviewToFirestore
+} from '../services/firebaseService';
 
 interface Toast {
   id: string;
@@ -150,6 +160,52 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Toasts
   const [toasts, setToasts] = useState<Toast[]>([]);
+
+  // Sync from Firebase Firestore in real-time
+  useEffect(() => {
+    // 1. Subscribe to Bookings
+    const unsubBookings = subscribeToBookings((firestoreBookings) => {
+      if (firestoreBookings && firestoreBookings.length > 0) {
+        setBookings(prev => {
+          // Merge Firestore bookings with initial/local bookings
+          const map = new Map<string, Booking>();
+          prev.forEach(b => map.set(b.id, b));
+          firestoreBookings.forEach(b => map.set(b.id, b));
+          return Array.from(map.values());
+        });
+      }
+    });
+
+    // 2. Subscribe to Partner Applications
+    const unsubPartners = subscribeToPartnerApplications((firestorePartners) => {
+      if (firestorePartners && firestorePartners.length > 0) {
+        setPartnerApplications(prev => {
+          const map = new Map<string, PartnerApplication>();
+          prev.forEach(p => map.set(p.id, p));
+          firestorePartners.forEach(p => map.set(p.id, p));
+          return Array.from(map.values());
+        });
+      }
+    });
+
+    // 3. Subscribe to Reviews
+    const unsubReviews = subscribeToReviews((firestoreReviews) => {
+      if (firestoreReviews && firestoreReviews.length > 0) {
+        setReviews(prev => {
+          const map = new Map<string, Review>();
+          prev.forEach(r => map.set(r.id, r));
+          firestoreReviews.forEach(r => map.set(r.id, r));
+          return Array.from(map.values());
+        });
+      }
+    });
+
+    return () => {
+      if (unsubBookings) unsubBookings();
+      if (unsubPartners) unsubPartners();
+      if (unsubReviews) unsubReviews();
+    };
+  }, []);
 
   // Sync to localStorage
   useEffect(() => {
@@ -308,6 +364,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
 
     setBookings(prev => [newBooking, ...prev]);
+    // Persist to Firebase Firestore
+    syncBookingToFirestore(newBooking).catch(err => console.warn('Firestore sync note:', err));
     showToast(`Booking ${id} placed successfully!`, 'success');
     return newBooking;
   };
@@ -331,23 +389,32 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       case 'cancelled': defaultNote = 'Booking cancelled'; break;
     }
 
+    let updatedStatusUpdates: Booking['statusUpdates'] = [];
+
     setBookings(prev => prev.map(b => {
       if (b.id === bookingId) {
+        updatedStatusUpdates = [
+          ...b.statusUpdates,
+          {
+            status,
+            timestamp: now,
+            note: note || defaultNote
+          }
+        ];
         return {
           ...b,
           status,
-          statusUpdates: [
-            ...b.statusUpdates,
-            {
-              status,
-              timestamp: now,
-              note: note || defaultNote
-            }
-          ]
+          statusUpdates: updatedStatusUpdates
         };
       }
       return b;
     }));
+
+    // Update in Firestore
+    if (updatedStatusUpdates.length > 0) {
+      updateBookingStatusInFirestore(bookingId, status, updatedStatusUpdates)
+        .catch(err => console.warn('Firestore update note:', err));
+    }
 
     showToast(`Booking ${bookingId} updated to ${status.replace('_', ' ').toUpperCase()}`, 'info');
   };
@@ -364,24 +431,31 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       hour12: true
     });
 
+    let updatedUpdates: Booking['statusUpdates'] = [];
+
     setBookings(prev => prev.map(b => {
       if (b.id === bookingId) {
+        updatedUpdates = [
+          ...b.statusUpdates,
+          {
+            status: 'assigned',
+            timestamp: now,
+            note: `Technician changed to ${tech.name} (${tech.rating}★)`
+          }
+        ];
         return {
           ...b,
           assignedTechnician: tech,
           status: 'assigned',
-          statusUpdates: [
-            ...b.statusUpdates,
-            {
-              status: 'assigned',
-              timestamp: now,
-              note: `Technician changed to ${tech.name} (${tech.rating}★)`
-            }
-          ]
+          statusUpdates: updatedUpdates
         };
       }
       return b;
     }));
+
+    // Update in Firestore
+    updateBookingStatusInFirestore(bookingId, 'assigned', updatedUpdates, tech)
+      .catch(err => console.warn('Firestore assign note:', err));
 
     showToast(`Assigned ${tech.name} to booking ${bookingId}`, 'success');
   };
@@ -394,6 +468,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       verified: true
     };
     setReviews(prev => [newRev, ...prev]);
+    syncReviewToFirestore(newRev).catch(err => console.warn('Firestore review note:', err));
     showToast('Thank you! Your review has been published.', 'success');
   };
 
@@ -405,11 +480,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       status: 'pending'
     };
     setPartnerApplications(prev => [newApp, ...prev]);
+    syncPartnerApplicationToFirestore(newApp).catch(err => console.warn('Firestore partner app note:', err));
     showToast(`Application submitted! Application ID: ${newApp.id}`, 'success');
   };
 
   const updatePartnerStatus = (appId: string, status: 'pending' | 'approved' | 'rejected') => {
     setPartnerApplications(prev => prev.map(p => p.id === appId ? { ...p, status } : p));
+    updatePartnerApplicationStatusInFirestore(appId, status).catch(err => console.warn('Firestore partner update note:', err));
     showToast(`Partner application ${appId} marked as ${status.toUpperCase()}`, 'info');
   };
 

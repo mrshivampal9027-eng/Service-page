@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
+import { saveCallbackRequestToFirestore } from '../services/firebaseService';
 import { 
   MessageCircle, 
   X, 
@@ -58,6 +59,19 @@ export const FloatingWhatsApp: React.FC = () => {
 
     setPhoneError('');
     setIsSubmitted(true);
+
+    // Persist callback request to Firestore
+    saveCallbackRequestToFirestore({
+      id: `CB-${Date.now()}`,
+      name: callbackName.trim() || 'Valued Customer',
+      phone: `+91 ${cleanPhone}`,
+      service: callbackService,
+      city: selectedCity,
+      timeSlot: callbackTime,
+      status: 'pending',
+      createdAt: new Date().toISOString()
+    }).catch(err => console.warn('Firestore callback save note:', err));
+
     showToast(`Callback requested! Our support agent will call +91 ${cleanPhone} shortly.`, 'success');
   };
 
@@ -158,6 +172,19 @@ export const FloatingWhatsApp: React.FC = () => {
                   className="w-full text-left p-2 rounded-xl bg-white hover:bg-emerald-50 border border-slate-200 text-xs font-semibold text-slate-700 transition-colors cursor-pointer"
                 >
                   ✨ Deep House Cleaning
+                </button>
+
+                <button
+                  onClick={() => {
+                    const footerQR = document.getElementById('homefix-website-qrcode');
+                    if (footerQR) {
+                      footerQR.scrollIntoView({ behavior: 'smooth' });
+                    }
+                  }}
+                  className="w-full text-left p-2 rounded-xl bg-blue-50 hover:bg-blue-100 border border-blue-200 text-xs font-bold text-blue-800 transition-colors flex items-center justify-between cursor-pointer"
+                >
+                  <span>📱 View Mobile QR & Share Link</span>
+                  <span className="text-[10px] bg-blue-600 text-white px-1.5 py-0.5 rounded font-bold">QR</span>
                 </button>
               </div>
             </div>
