@@ -59,7 +59,12 @@ service cloud.firestore {
       allow list, create, update, delete: if isAdmin();
     }
 
-    // 6. Test connection
+    // 6. Settings & Payment Gateways Configuration
+    match /settings/{settingId} {
+      allow read, write: if true;
+    }
+
+    // 7. Test connection
     match /_connection_test/{docId} {
       allow read, write: if true;
     }

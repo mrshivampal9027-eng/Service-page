@@ -10,7 +10,7 @@ import {
   serverTimestamp 
 } from 'firebase/firestore';
 import { db, OperationType, handleFirestoreError } from '../lib/firebase';
-import { Booking, PartnerApplication, Review } from '../types';
+import { Booking, PartnerApplication, Review, PaymentSettings, AppPricingConfig } from '../types';
 
 export interface CallbackRequestData {
   id: string;
@@ -186,3 +186,66 @@ export const saveCallbackRequestToFirestore = async (req: CallbackRequestData): 
     handleFirestoreError(error, OperationType.WRITE, path);
   }
 };
+
+// 5. Payment Configuration & Gateway Settings Sync
+export const subscribeToPaymentSettings = (onUpdate: (settings: PaymentSettings) => void) => {
+  const path = 'settings/payment_config';
+  try {
+    const docRef = doc(db, 'settings', 'payment_config');
+    return onSnapshot(
+      docRef,
+      (docSnap) => {
+        if (docSnap.exists()) {
+          onUpdate(docSnap.data() as PaymentSettings);
+        }
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.GET, path);
+      }
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+};
+
+export const syncPaymentSettingsToFirestore = async (settings: PaymentSettings): Promise<void> => {
+  const path = 'settings/payment_config';
+  try {
+    const docRef = doc(db, 'settings', 'payment_config');
+    await setDoc(docRef, settings, { merge: true });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+};
+
+// 6. App Pricing & Platform Settings Sync
+export const subscribeToAppPricing = (onUpdate: (pricing: AppPricingConfig) => void) => {
+  const path = 'settings/app_config';
+  try {
+    const docRef = doc(db, 'settings', 'app_config');
+    return onSnapshot(
+      docRef,
+      (docSnap) => {
+        if (docSnap.exists()) {
+          onUpdate(docSnap.data() as AppPricingConfig);
+        }
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.GET, path);
+      }
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+};
+
+export const syncAppPricingToFirestore = async (pricing: AppPricingConfig): Promise<void> => {
+  const path = 'settings/app_config';
+  try {
+    const docRef = doc(db, 'settings', 'app_config');
+    await setDoc(docRef, pricing, { merge: true });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+};
+

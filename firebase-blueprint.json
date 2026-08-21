@@ -146,6 +146,10 @@
     "/callback_requests/{callbackId}": {
       "schema": { "$ref": "#/entities/CallbackRequest" },
       "description": "Urgent phone callback requests"
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/PaymentSettings" },
+      "description": "Payment gateways and platform pricing configurations"
     }
   }
 }

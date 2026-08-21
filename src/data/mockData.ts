@@ -1,4 +1,13 @@
-import { ServiceCategory, Technician, Review, ServiceCity, Booking, PartnerApplication } from '../types';
+import { 
+  ServiceCategory, 
+  Technician, 
+  Review, 
+  ServiceCity, 
+  Booking, 
+  PartnerApplication,
+  PaymentSettings,
+  AppPricingConfig
+} from '../types';
 
 export const CITIES_DATA: ServiceCity[] = [
   {
@@ -1101,3 +1110,74 @@ export const INITIAL_PARTNERS: PartnerApplication[] = [
     appliedDate: '2026-08-16'
   }
 ];
+
+export const DEFAULT_PAYMENT_SETTINGS: PaymentSettings = {
+  razorpay: {
+    enabled: true,
+    keyId: 'rzp_test_1DP5mmOlF5G5ag',
+    keySecret: 'sec_test_homefix9027814a',
+    businessName: 'HomeFix Technologies India',
+    themeColor: '#0f766e',
+    mode: 'test'
+  },
+  upi: {
+    enabled: true,
+    upiId: 'homefix@upi',
+    payeeName: 'HomeFix Home Services',
+    customQrUrl: '',
+    autoDynamicQr: true,
+    instructions: 'Scan QR with any UPI app (Google Pay, PhonePe, Paytm, BHIM, Cred, Amazon Pay) and enter the 12-digit UTR / Reference number after payment.',
+    merchantCode: 'HF9027'
+  },
+  bankAccount: {
+    enabled: true,
+    bankName: 'HDFC Bank Ltd.',
+    accountHolderName: 'HomeFix Technologies India Pvt. Ltd.',
+    accountNumber: '50200084920194',
+    ifscCode: 'HDFC0001842',
+    branchName: 'Civil Lines Branch, Etawah (U.P.) - 206001',
+    accountType: 'Current',
+    instructions: 'Transfer the exact amount via NEFT / IMPS / RTGS / NetBanking. Enter UTR reference number below for instant verification.'
+  },
+  payAfterService: {
+    enabled: true,
+    allowCash: true,
+    allowUpiOnVisit: true,
+    instructions: 'Pay directly to the verified service professional after service completion with 30-day warranty card.'
+  }
+};
+
+export const DEFAULT_APP_PRICING: AppPricingConfig = {
+  visitingFee: 49,
+  safetyFee: 49,
+  emergencyFixedRate: 1000,
+  platformCommissionPercent: 18,
+  tollFreeNumber: '1800-466-3349',
+  supportEmail: 'support@homefixindia.com',
+  supportWhatsApp: '+91 98765 43210',
+  adminPassword: 'Shivam@001',
+  coupons: [
+    {
+      code: 'WELCOME100',
+      discountAmount: 100,
+      minOrderAmount: 299,
+      active: true,
+      description: 'Flat ₹100 OFF on your first booking'
+    },
+    {
+      code: 'HOMEFIX50',
+      discountAmount: 50,
+      minOrderAmount: 199,
+      active: true,
+      description: '₹50 instant discount on all repairs'
+    },
+    {
+      code: 'SUMMERCOOL',
+      discountAmount: 150,
+      minOrderAmount: 499,
+      active: true,
+      description: 'Special ₹150 OFF on AC & Refrigerator services'
+    }
+  ]
+};
+

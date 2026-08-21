@@ -101,8 +101,10 @@ export interface Booking {
   discount: number;
   couponCode?: string;
   finalAmount: number;
-  paymentMethod: 'cash_after_service' | 'upi_after_service' | 'online_paid';
+  paymentMethod: 'cash_after_service' | 'upi_after_service' | 'online_paid' | 'upi_qr' | 'razorpay' | 'bank_transfer';
   paymentStatus: 'pending' | 'paid';
+  paymentRef?: string; // UTR or Razorpay Payment ID
+  paymentProofNote?: string;
   assignedTechnician?: Technician;
   createdAt: string;
   specialInstructions?: string;
@@ -112,6 +114,70 @@ export interface Booking {
     timestamp: string;
     note: string;
   }[];
+}
+
+export interface RazorpayConfig {
+  enabled: boolean;
+  keyId: string;
+  keySecret: string;
+  businessName: string;
+  themeColor: string;
+  mode: 'test' | 'live';
+}
+
+export interface UpiPaymentConfig {
+  enabled: boolean;
+  upiId: string;
+  payeeName: string;
+  customQrUrl?: string;
+  autoDynamicQr: boolean;
+  instructions: string;
+  merchantCode?: string;
+}
+
+export interface BankAccountConfig {
+  enabled: boolean;
+  bankName: string;
+  accountHolderName: string;
+  accountNumber: string;
+  ifscCode: string;
+  branchName: string;
+  accountType: 'Current' | 'Savings';
+  instructions: string;
+}
+
+export interface PayAfterServiceConfig {
+  enabled: boolean;
+  allowCash: boolean;
+  allowUpiOnVisit: boolean;
+  instructions: string;
+}
+
+export interface DiscountCoupon {
+  code: string;
+  discountAmount: number;
+  minOrderAmount: number;
+  active: boolean;
+  description: string;
+}
+
+export interface PaymentSettings {
+  razorpay: RazorpayConfig;
+  upi: UpiPaymentConfig;
+  bankAccount: BankAccountConfig;
+  payAfterService: PayAfterServiceConfig;
+}
+
+export interface AppPricingConfig {
+  visitingFee: number;
+  safetyFee: number;
+  emergencyFixedRate: number;
+  platformCommissionPercent: number;
+  tollFreeNumber: string;
+  supportEmail: string;
+  supportWhatsApp: string;
+  adminPassword: string;
+  coupons: DiscountCoupon[];
 }
 
 export interface Review {

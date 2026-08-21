@@ -8,7 +8,9 @@ import {
   ServiceCategoryType, 
   ServiceCity, 
   SubService, 
-  Technician 
+  Technician,
+  PaymentSettings,
+  AppPricingConfig
 } from '../types';
 import { 
   CITIES_DATA, 
@@ -16,7 +18,9 @@ import {
   INITIAL_PARTNERS, 
   REVIEWS_DATA, 
   SERVICES_DATA, 
-  TECHNICIANS_DATA 
+  TECHNICIANS_DATA,
+  DEFAULT_PAYMENT_SETTINGS,
+  DEFAULT_APP_PRICING
 } from '../data/mockData';
 import {
   subscribeToBookings,
@@ -26,7 +30,11 @@ import {
   syncPartnerApplicationToFirestore,
   updatePartnerApplicationStatusInFirestore,
   subscribeToReviews,
-  syncReviewToFirestore
+  syncReviewToFirestore,
+  subscribeToPaymentSettings,
+  syncPaymentSettingsToFirestore,
+  subscribeToAppPricing,
+  syncAppPricingToFirestore
 } from '../services/firebaseService';
 
 interface Toast {
@@ -44,6 +52,14 @@ interface AppContextType {
   technicians: Technician[];
   reviews: Review[];
   partnerApplications: PartnerApplication[];
+  
+  // Dynamic Settings (Admin modifiable & Firestore synced)
+  paymentSettings: PaymentSettings;
+  appPricing: AppPricingConfig;
+  updatePaymentSettings: (newSettings: Partial<PaymentSettings>) => void;
+  updateAppPricing: (newPricing: Partial<AppPricingConfig>) => void;
+  resetPaymentSettings: () => void;
+  resetAppPricing: () => void;
   
   // Modal states
   activeModal: 'booking' | 'track' | 'become-pro' | 'emergency' | 'review' | 'service-detail' | 'policies' | null;
@@ -97,6 +113,8 @@ const TECHNICIANS_STORAGE_KEY = 'homefix_technicians_v2';
 const PARTNERS_STORAGE_KEY = 'homefix_partners_v2';
 const REVIEWS_STORAGE_KEY = 'homefix_reviews_v2';
 const CITY_STORAGE_KEY = 'homefix_city_v2';
+const PAYMENT_SETTINGS_STORAGE_KEY = 'homefix_payment_settings_v2';
+const APP_PRICING_STORAGE_KEY = 'homefix_app_pricing_v2';
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [selectedCity, setSelectedCityState] = useState<string>(() => {
@@ -108,6 +126,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return 'Etawah';
     } catch {
       return 'Etawah';
+    }
+  });
+
+  const [paymentSettings, setPaymentSettings] = useState<PaymentSettings>(() => {
+    try {
+      const saved = localStorage.getItem(PAYMENT_SETTINGS_STORAGE_KEY);
+      return saved ? { ...DEFAULT_PAYMENT_SETTINGS, ...JSON.parse(saved) } : DEFAULT_PAYMENT_SETTINGS;
+    } catch {
+      return DEFAULT_PAYMENT_SETTINGS;
+    }
+  });
+
+  const [appPricing, setAppPricing] = useState<AppPricingConfig>(() => {
+    try {
+      const saved = localStorage.getItem(APP_PRICING_STORAGE_KEY);
+      return saved ? { ...DEFAULT_APP_PRICING, ...JSON.parse(saved) } : DEFAULT_APP_PRICING;
+    } catch {
+      return DEFAULT_APP_PRICING;
     }
   });
 
@@ -200,14 +236,46 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     });
 
+    // 4. Subscribe to Payment Settings
+    const unsubPaymentSettings = subscribeToPaymentSettings((firestoreSettings) => {
+      if (firestoreSettings) {
+        setPaymentSettings(prev => ({ ...prev, ...firestoreSettings }));
+      }
+    });
+
+    // 5. Subscribe to App Pricing & Platform Settings
+    const unsubAppPricing = subscribeToAppPricing((firestorePricing) => {
+      if (firestorePricing) {
+        setAppPricing(prev => ({ ...prev, ...firestorePricing }));
+      }
+    });
+
     return () => {
       if (unsubBookings) unsubBookings();
       if (unsubPartners) unsubPartners();
       if (unsubReviews) unsubReviews();
+      if (unsubPaymentSettings) unsubPaymentSettings();
+      if (unsubAppPricing) unsubAppPricing();
     };
   }, []);
 
   // Sync to localStorage
+  useEffect(() => {
+    try {
+      localStorage.setItem(PAYMENT_SETTINGS_STORAGE_KEY, JSON.stringify(paymentSettings));
+    } catch (e) {
+      console.error(e);
+    }
+  }, [paymentSettings]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(APP_PRICING_STORAGE_KEY, JSON.stringify(appPricing));
+    } catch (e) {
+      console.error(e);
+    }
+  }, [appPricing]);
+
   useEffect(() => {
     try {
       localStorage.setItem(BOOKINGS_STORAGE_KEY, JSON.stringify(bookings));
@@ -500,6 +568,44 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     showToast(`Technician availability updated to ${availability}`, 'info');
   };
 
+  const updatePaymentSettings = (newSettings: Partial<PaymentSettings>) => {
+    setPaymentSettings(prev => {
+      const merged: PaymentSettings = {
+        razorpay: newSettings.razorpay ? { ...prev.razorpay, ...newSettings.razorpay } : prev.razorpay,
+        upi: newSettings.upi ? { ...prev.upi, ...newSettings.upi } : prev.upi,
+        bankAccount: newSettings.bankAccount ? { ...prev.bankAccount, ...newSettings.bankAccount } : prev.bankAccount,
+        payAfterService: newSettings.payAfterService ? { ...prev.payAfterService, ...newSettings.payAfterService } : prev.payAfterService,
+      };
+      syncPaymentSettingsToFirestore(merged).catch(err => console.warn('Firestore payment settings note:', err));
+      return merged;
+    });
+    showToast('Payment settings saved and synced live!', 'success');
+  };
+
+  const updateAppPricing = (newPricing: Partial<AppPricingConfig>) => {
+    setAppPricing(prev => {
+      const merged: AppPricingConfig = {
+        ...prev,
+        ...newPricing
+      };
+      syncAppPricingToFirestore(merged).catch(err => console.warn('Firestore app pricing note:', err));
+      return merged;
+    });
+    showToast('Platform & Pricing settings saved and updated live!', 'success');
+  };
+
+  const resetPaymentSettings = () => {
+    setPaymentSettings(DEFAULT_PAYMENT_SETTINGS);
+    syncPaymentSettingsToFirestore(DEFAULT_PAYMENT_SETTINGS).catch(err => console.warn('Firestore reset note:', err));
+    showToast('Payment settings restored to defaults.', 'info');
+  };
+
+  const resetAppPricing = () => {
+    setAppPricing(DEFAULT_APP_PRICING);
+    syncAppPricingToFirestore(DEFAULT_APP_PRICING).catch(err => console.warn('Firestore reset note:', err));
+    showToast('Platform pricing restored to defaults.', 'info');
+  };
+
   const getBookingById = (id: string): Booking | undefined => {
     return bookings.find(b => b.id.toLowerCase().trim() === id.toLowerCase().trim());
   };
@@ -515,6 +621,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         technicians,
         reviews,
         partnerApplications,
+        paymentSettings,
+        appPricing,
+        updatePaymentSettings,
+        updateAppPricing,
+        resetPaymentSettings,
+        resetAppPricing,
         activeModal,
         selectedCategoryForBooking,
         selectedSubServiceForBooking,

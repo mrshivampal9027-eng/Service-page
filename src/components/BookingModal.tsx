@@ -9,6 +9,7 @@ import {
 } from '../types';
 import { ServiceIcon } from './ServiceIcon';
 import confetti from 'canvas-confetti';
+import { QRCodeSVG } from 'qrcode.react';
 import { 
   X, 
   ArrowLeft, 
@@ -32,7 +33,12 @@ import {
   Plus,
   Minus,
   Trash2,
-  Lock
+  Lock,
+  QrCode,
+  Building2,
+  Copy,
+  Smartphone,
+  ExternalLink
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 
@@ -48,7 +54,9 @@ export const BookingModal: React.FC = () => {
     isEmergencyFlow,
     createBooking,
     openTrackModal,
-    showToast
+    showToast,
+    paymentSettings,
+    appPricing
   } = useApp();
 
   // Active step (1 to 7)
@@ -81,7 +89,11 @@ export const BookingModal: React.FC = () => {
   const [couponCode, setCouponCode] = useState<string>('');
   const [appliedDiscount, setAppliedDiscount] = useState<number>(0);
   const [couponError, setCouponError] = useState<string>('');
-  const [paymentMethod, setPaymentMethod] = useState<'cash_after_service' | 'upi_after_service' | 'online_paid'>('upi_after_service');
+  const [paymentMethod, setPaymentMethod] = useState<'razorpay' | 'upi_qr' | 'bank_transfer' | 'upi_after_service' | 'cash_after_service'>('upi_after_service');
+  const [utrReference, setUtrReference] = useState<string>('');
+  const [isRazorpayModalOpen, setIsRazorpayModalOpen] = useState<boolean>(false);
+  const [isRazorpayProcessing, setIsRazorpayProcessing] = useState<boolean>(false);
+  const [copiedText, setCopiedText] = useState<string | null>(null);
 
   // Confirmed booking result
   const [confirmedBooking, setConfirmedBooking] = useState<Booking | null>(null);
@@ -153,32 +165,61 @@ export const BookingModal: React.FC = () => {
     });
   };
 
-  // Pricing calculations
-  const EMERGENCY_FIXED_RATE = 1000;
+  // Pricing calculations using dynamic app config
+  const emergencyRate = appPricing?.emergencyFixedRate || 1000;
+  const configuredVisitingFee = appPricing?.visitingFee ?? 49;
+  const configuredSafetyFee = appPricing?.safetyFee ?? 49;
+
   const itemsSubtotal = isEmergencyFlow 
-    ? EMERGENCY_FIXED_RATE 
+    ? emergencyRate 
     : selectedItems.reduce((acc, item) => acc + item.subService.price * item.quantity, 0);
-  const visitingFee = isEmergencyFlow ? 0 : (itemsSubtotal > 199 ? 0 : 49);
-  const safetyFee = isEmergencyFlow ? 0 : 49;
-  const grossTotal = isEmergencyFlow ? EMERGENCY_FIXED_RATE : (itemsSubtotal + visitingFee + safetyFee);
+  const visitingFee = isEmergencyFlow ? 0 : (itemsSubtotal > 199 ? 0 : configuredVisitingFee);
+  const safetyFee = isEmergencyFlow ? 0 : configuredSafetyFee;
+  const grossTotal = isEmergencyFlow ? emergencyRate : (itemsSubtotal + visitingFee + safetyFee);
   const finalAmount = Math.max(0, grossTotal - appliedDiscount);
 
-  // Apply discount coupon
+  // Apply discount coupon using dynamic coupons list
   const handleApplyCoupon = () => {
     const code = couponCode.trim().toUpperCase();
-    if (code === 'WELCOME100' || code === 'FIRST50' || code === 'HOMEFIX') {
-      const discount = code === 'WELCOME100' ? 100 : code === 'FIRST50' ? 50 : 75;
-      setAppliedDiscount(discount);
-      setCouponError('');
-      showToast(`Coupon ${code} applied! ₹${discount} saved.`, 'success');
-    } else if (code === '') {
+    if (!code) {
       setAppliedDiscount(0);
       setCouponError('');
+      return;
+    }
+
+    const availableCoupons = appPricing?.coupons || [
+      { code: 'WELCOME100', discountAmount: 100, minOrderAmount: 299, active: true },
+      { code: 'HOMEFIX50', discountAmount: 50, minOrderAmount: 199, active: true },
+      { code: 'FIRST50', discountAmount: 50, minOrderAmount: 199, active: true }
+    ];
+
+    const matched = availableCoupons.find(c => c.code.toUpperCase() === code && c.active);
+    if (matched) {
+      if (grossTotal < matched.minOrderAmount) {
+        setCouponError(`Minimum booking total of ₹${matched.minOrderAmount} required for this coupon.`);
+        setAppliedDiscount(0);
+        return;
+      }
+      setAppliedDiscount(matched.discountAmount);
+      setCouponError('');
+      showToast(`Coupon ${code} applied! ₹${matched.discountAmount} saved.`, 'success');
     } else {
-      setCouponError('Invalid coupon. Try WELCOME100 or FIRST50');
+      setCouponError('Invalid or expired coupon code. Try WELCOME100');
       setAppliedDiscount(0);
     }
   };
+
+  const handleCopy = (text: string, label: string) => {
+    navigator.clipboard.writeText(text);
+    setCopiedText(label);
+    showToast(`Copied ${label}!`, 'info');
+    setTimeout(() => setCopiedText(null), 2000);
+  };
+
+  // Simulated dynamic UPI URL
+  const upiId = paymentSettings?.upi?.upiId || 'homefix@upi';
+  const payeeName = paymentSettings?.upi?.payeeName || 'HomeFix Home Services';
+  const dynamicUpiUrl = `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(payeeName)}&am=${finalAmount}&cu=INR&tn=${encodeURIComponent('HomeFix Service Booking')}`;
 
   // Form Validation per step
   const validateStep = (currentStep: number): boolean => {
@@ -228,6 +269,10 @@ export const BookingModal: React.FC = () => {
 
   // Final Confirmation
   const handleFinalConfirm = () => {
+    // Determine payment status
+    const isPaidOnline = paymentMethod === 'razorpay' || paymentMethod === 'upi_qr' || paymentMethod === 'bank_transfer';
+    const finalPaymentStatus = isPaidOnline ? 'paid' : 'pending';
+
     const newBooking = createBooking({
       serviceCategory: category,
       categoryName: currentCategoryData.name,
@@ -254,7 +299,8 @@ export const BookingModal: React.FC = () => {
       couponCode: appliedDiscount > 0 ? couponCode : undefined,
       finalAmount,
       paymentMethod,
-      paymentStatus: paymentMethod === 'online_paid' ? 'paid' : 'pending',
+      paymentStatus: finalPaymentStatus,
+      paymentReference: utrReference || (paymentMethod === 'razorpay' ? `RZP-${Date.now().toString().slice(-6)}` : undefined),
       specialInstructions: specialNotes || undefined,
       isEmergency: isEmergencyFlow
     });
@@ -278,9 +324,10 @@ export const BookingModal: React.FC = () => {
   const handleWhatsAppShare = () => {
     if (!confirmedBooking) return;
     const text = encodeURIComponent(
-      `Hello HomeFix, I have confirmed booking ID ${confirmedBooking.id} for ${confirmedBooking.categoryName} on ${confirmedBooking.scheduledDate} (${confirmedBooking.timeSlot}). Customer: ${confirmedBooking.customer.name}`
+      `Hello HomeFix Support! I booked a service with Booking ID: *${confirmedBooking.id}* for *${confirmedBooking.categoryName}* in *${confirmedBooking.address.city}*. Total Amount: ₹${confirmedBooking.finalAmount}. Please confirm my pro dispatch.`
     );
-    window.open(`https://wa.me/919876543210?text=${text}`, '_blank');
+    const whatsappNum = (appPricing?.supportWhatsApp || '+919876543210').replace(/\D/g, '');
+    window.open(`https://wa.me/${whatsappNum}?text=${text}`, '_blank');
   };
 
   return (
@@ -890,40 +937,257 @@ export const BookingModal: React.FC = () => {
               </div>
 
               {/* Payment Method Selector */}
-              <div className="space-y-2">
+              <div className="space-y-3">
                 <label className="block text-xs font-bold text-slate-800">Select Payment Mode</label>
                 
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setPaymentMethod('upi_after_service')}
-                    className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
-                      paymentMethod === 'upi_after_service'
-                        ? 'border-teal-600 bg-teal-50/70 ring-2 ring-teal-600/30'
-                        : 'border-slate-200 bg-white'
-                    }`}
-                  >
-                    <p className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
-                      <Banknote className="w-4 h-4 text-teal-600" /> Pay After Service
-                    </p>
-                    <p className="text-[10px] text-slate-500 mt-1">UPI (GPay / PhonePe / Paytm) or Cash</p>
-                  </button>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  
+                  {/* Option 1: Razorpay Online Gateway */}
+                  {paymentSettings?.razorpay?.enabled && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPaymentMethod('razorpay');
+                        setIsRazorpayModalOpen(true);
+                      }}
+                      className={`p-3 rounded-2xl border text-left transition-all cursor-pointer relative overflow-hidden ${
+                        paymentMethod === 'razorpay'
+                          ? 'border-blue-600 bg-blue-50/80 ring-2 ring-blue-600/30'
+                          : 'border-slate-200 bg-white hover:border-slate-300'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <p className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                          <CreditCard className="w-4 h-4 text-blue-600" />
+                          <span>Razorpay Checkout</span>
+                        </p>
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-800">
+                          INSTANT
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-500 mt-1">Cards, UPI AutoPay, NetBanking & Wallets</p>
+                    </button>
+                  )}
 
-                  <button
-                    type="button"
-                    onClick={() => setPaymentMethod('online_paid')}
-                    className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
-                      paymentMethod === 'online_paid'
-                        ? 'border-teal-600 bg-teal-50/70 ring-2 ring-teal-600/30'
-                        : 'border-slate-200 bg-white'
-                    }`}
-                  >
-                    <p className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
-                      <CreditCard className="w-4 h-4 text-teal-600" /> Instant Online
-                    </p>
-                    <p className="text-[10px] text-slate-500 mt-1">Pre-authorize & contactless checkout</p>
-                  </button>
+                  {/* Option 2: UPI & Live QR Code */}
+                  {paymentSettings?.upi?.enabled && (
+                    <button
+                      type="button"
+                      onClick={() => setPaymentMethod('upi_qr')}
+                      className={`p-3 rounded-2xl border text-left transition-all cursor-pointer relative overflow-hidden ${
+                        paymentMethod === 'upi_qr'
+                          ? 'border-purple-600 bg-purple-50/80 ring-2 ring-purple-600/30'
+                          : 'border-slate-200 bg-white hover:border-slate-300'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <p className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                          <QrCode className="w-4 h-4 text-purple-600" />
+                          <span>Direct UPI / QR Code</span>
+                        </p>
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-100 text-purple-800">
+                          0% FEE
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-500 mt-1">Scan with GPay, PhonePe, Paytm, BHIM</p>
+                    </button>
+                  )}
+
+                  {/* Option 3: Bank Account Transfer */}
+                  {paymentSettings?.bankAccount?.enabled && (
+                    <button
+                      type="button"
+                      onClick={() => setPaymentMethod('bank_transfer')}
+                      className={`p-3 rounded-2xl border text-left transition-all cursor-pointer relative overflow-hidden ${
+                        paymentMethod === 'bank_transfer'
+                          ? 'border-amber-600 bg-amber-50/80 ring-2 ring-amber-600/30'
+                          : 'border-slate-200 bg-white hover:border-slate-300'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <p className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                          <Building2 className="w-4 h-4 text-amber-600" />
+                          <span>Direct Bank Transfer</span>
+                        </p>
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
+                          NEFT / IMPS
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-500 mt-1">Direct wire to verified company bank account</p>
+                    </button>
+                  )}
+
+                  {/* Option 4: Pay After Service */}
+                  {paymentSettings?.payAfterService?.enabled && (
+                    <button
+                      type="button"
+                      onClick={() => setPaymentMethod('upi_after_service')}
+                      className={`p-3 rounded-2xl border text-left transition-all cursor-pointer relative overflow-hidden ${
+                        paymentMethod === 'upi_after_service' || paymentMethod === 'cash_after_service'
+                          ? 'border-teal-600 bg-teal-50/80 ring-2 ring-teal-600/30'
+                          : 'border-slate-200 bg-white hover:border-slate-300'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <p className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                          <Banknote className="w-4 h-4 text-teal-600" />
+                          <span>Pay After Service</span>
+                        </p>
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                          DOORSTEP
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-500 mt-1">Inspect repair first, pay technician via Cash or UPI</p>
+                    </button>
+                  )}
+
                 </div>
+
+                {/* Sub-Panel: UPI QR Code Active Display */}
+                {paymentMethod === 'upi_qr' && paymentSettings?.upi && (
+                  <div className="p-4 rounded-2xl bg-purple-50/70 border border-purple-200 space-y-3 animate-in fade-in">
+                    <div className="flex flex-col sm:flex-row items-center gap-4">
+                      {/* Dynamic QR Code */}
+                      <div className="p-3 bg-white rounded-2xl border-2 border-purple-300 shadow-sm shrink-0">
+                        <QRCodeSVG
+                          value={dynamicUpiUrl}
+                          size={110}
+                          level="M"
+                          includeMargin={false}
+                        />
+                      </div>
+
+                      {/* UPI ID Info & Quick Action */}
+                      <div className="space-y-2 text-center sm:text-left flex-1">
+                        <div>
+                          <span className="text-[10px] uppercase font-bold text-purple-700 block">Verified Business UPI ID</span>
+                          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-white border border-purple-200 font-mono text-xs font-bold text-purple-900 mt-0.5 shadow-xs">
+                            <span>{upiId}</span>
+                            <button
+                              type="button"
+                              onClick={() => handleCopy(upiId, 'UPI ID')}
+                              className="text-purple-600 hover:text-purple-800 cursor-pointer"
+                              title="Copy UPI ID"
+                            >
+                              <Copy className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+
+                        <p className="text-[11px] text-slate-600">
+                          Scan with any UPI App (Google Pay, PhonePe, Paytm, BHIM) to pay <span className="font-bold text-purple-900">₹{finalAmount}</span>.
+                        </p>
+
+                        <div className="flex flex-wrap gap-1.5 pt-1 justify-center sm:justify-start">
+                          <a
+                            href={dynamicUpiUrl}
+                            className="px-2.5 py-1 rounded-lg bg-purple-600 hover:bg-purple-700 text-white text-[11px] font-bold flex items-center gap-1 shadow-xs"
+                          >
+                            <Smartphone className="w-3 h-3" />
+                            <span>Pay with UPI App</span>
+                          </a>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Reference / UTR Input */}
+                    <div className="pt-2 border-t border-purple-200/80">
+                      <label className="block text-[11px] font-bold text-purple-900 mb-1">
+                        12-Digit UPI Ref / UTR Number <span className="text-purple-600 font-normal">(Optional - speeds up verification)</span>
+                      </label>
+                      <input
+                        type="text"
+                        value={utrReference}
+                        onChange={(e) => setUtrReference(e.target.value)}
+                        placeholder="e.g. 423987123456"
+                        className="w-full px-3 py-1.5 rounded-xl bg-white border border-purple-300 text-xs font-mono text-slate-800 focus:outline-none focus:ring-2 focus:ring-purple-500"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {/* Sub-Panel: Direct Bank Transfer Active Display */}
+                {paymentMethod === 'bank_transfer' && paymentSettings?.bankAccount && (
+                  <div className="p-4 rounded-2xl bg-amber-50/80 border border-amber-200 space-y-3 animate-in fade-in">
+                    <div className="flex items-center justify-between border-b border-amber-200/80 pb-2">
+                      <span className="text-xs font-bold text-amber-900 flex items-center gap-1.5">
+                        <Building2 className="w-4 h-4 text-amber-700" />
+                        <span>Official Company Bank Details</span>
+                      </span>
+                      <span className="text-[10px] font-mono text-amber-700">NEFT / IMPS / RTGS</span>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 text-xs">
+                      <div className="p-2.5 rounded-xl bg-white border border-amber-200">
+                        <span className="text-[10px] text-slate-400 font-semibold uppercase block">Bank Name</span>
+                        <span className="font-bold text-slate-900 text-[11px]">{paymentSettings.bankAccount.bankName}</span>
+                      </div>
+
+                      <div className="p-2.5 rounded-xl bg-white border border-amber-200">
+                        <span className="text-[10px] text-slate-400 font-semibold uppercase block">Beneficiary Name</span>
+                        <span className="font-bold text-slate-900 text-[11px] truncate block">{paymentSettings.bankAccount.accountHolderName}</span>
+                      </div>
+
+                      <div className="p-2.5 rounded-xl bg-white border border-amber-200 flex items-center justify-between">
+                        <div>
+                          <span className="text-[10px] text-slate-400 font-semibold uppercase block">Account Number</span>
+                          <span className="font-mono font-bold text-amber-900 text-xs">{paymentSettings.bankAccount.accountNumber}</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleCopy(paymentSettings.bankAccount.accountNumber, 'Account Number')}
+                          className="text-slate-400 hover:text-amber-700 cursor-pointer ml-1"
+                        >
+                          <Copy className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+
+                      <div className="p-2.5 rounded-xl bg-white border border-amber-200 flex items-center justify-between">
+                        <div>
+                          <span className="text-[10px] text-slate-400 font-semibold uppercase block">IFSC Code</span>
+                          <span className="font-mono font-bold text-amber-900 text-xs">{paymentSettings.bankAccount.ifscCode}</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleCopy(paymentSettings.bankAccount.ifscCode, 'IFSC Code')}
+                          className="text-slate-400 hover:text-amber-700 cursor-pointer ml-1"
+                        >
+                          <Copy className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="pt-1">
+                      <label className="block text-[11px] font-bold text-amber-900 mb-1">
+                        Bank Transfer Reference / UTR Number <span className="text-amber-700 font-normal">(Optional)</span>
+                      </label>
+                      <input
+                        type="text"
+                        value={utrReference}
+                        onChange={(e) => setUtrReference(e.target.value)}
+                        placeholder="e.g. N123456789012"
+                        className="w-full px-3 py-1.5 rounded-xl bg-white border border-amber-300 text-xs font-mono text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {/* Sub-Panel: Razorpay Gateway Active Notice */}
+                {paymentMethod === 'razorpay' && paymentSettings?.razorpay && (
+                  <div className="p-3.5 rounded-2xl bg-blue-50/80 border border-blue-200 flex items-center justify-between gap-3 animate-in fade-in">
+                    <div className="flex items-center gap-2.5">
+                      <ShieldCheck className="w-5 h-5 text-blue-600 shrink-0" />
+                      <div className="text-xs">
+                        <span className="font-bold text-blue-950 block">Razorpay 256-Bit SSL Secured</span>
+                        <p className="text-[11px] text-blue-800">Pre-authorized contactless payment of ₹{finalAmount} with instant invoice.</p>
+                      </div>
+                    </div>
+                    <span className="text-[10px] font-mono font-bold px-2.5 py-1 rounded-lg bg-blue-600 text-white shrink-0">
+                      {paymentSettings.razorpay.mode.toUpperCase()}
+                    </span>
+                  </div>
+                )}
+
               </div>
 
               <div className="p-3 bg-amber-50 rounded-xl border border-amber-200 text-[11px] text-amber-800 leading-relaxed">
@@ -1054,11 +1318,17 @@ export const BookingModal: React.FC = () => {
               {step === 6 ? (
                 <button
                   type="button"
-                  onClick={handleFinalConfirm}
+                  onClick={() => {
+                    if (paymentMethod === 'razorpay') {
+                      setIsRazorpayModalOpen(true);
+                    } else {
+                      handleFinalConfirm();
+                    }
+                  }}
                   className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-teal-600 to-emerald-600 hover:from-teal-700 hover:to-emerald-700 text-white font-extrabold text-sm shadow-md transition-all flex items-center gap-1.5 cursor-pointer"
                 >
                   <Lock className="w-4 h-4" />
-                  <span>Confirm Booking</span>
+                  <span>{paymentMethod === 'razorpay' ? 'Pay with Razorpay' : 'Confirm Booking'}</span>
                 </button>
               ) : (
                 <button
@@ -1075,6 +1345,110 @@ export const BookingModal: React.FC = () => {
         )}
 
       </div>
+
+      {/* Razorpay Interactive Checkout Dialog Simulation */}
+      {isRazorpayModalOpen && paymentSettings?.razorpay && (
+        <div className="fixed inset-0 z-60 bg-black/80 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in">
+          <div className="bg-white w-full max-w-sm rounded-2xl shadow-2xl overflow-hidden border border-slate-200 animate-in zoom-in-95">
+            {/* Razorpay Header with Configured Theme Color */}
+            <div 
+              className="p-4 text-white flex items-center justify-between"
+              style={{ backgroundColor: paymentSettings.razorpay.themeColor || '#0c2340' }}
+            >
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-lg bg-white/10 flex items-center justify-center font-black text-sm">
+                  R
+                </div>
+                <div>
+                  <h4 className="font-bold text-sm leading-tight">HomeFix Services</h4>
+                  <p className="text-[10px] text-white/80 font-mono">
+                    {paymentSettings.razorpay.keyId ? `Key: ${paymentSettings.razorpay.keyId.slice(0, 10)}...` : 'Test Mode Gateway'}
+                  </p>
+                </div>
+              </div>
+              <button 
+                onClick={() => setIsRazorpayModalOpen(false)}
+                className="p-1 rounded-lg hover:bg-white/20 text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Amount Banner */}
+            <div className="bg-slate-50 px-4 py-3 border-b border-slate-200 flex items-center justify-between">
+              <div>
+                <span className="text-[10px] uppercase font-bold text-slate-500">Payable Amount</span>
+                <p className="text-xs text-slate-700">{category.replace('-', ' ').toUpperCase()} Booking</p>
+              </div>
+              <span className="text-xl font-black text-slate-900">₹{finalAmount}</span>
+            </div>
+
+            {/* Razorpay Options Body */}
+            <div className="p-4 space-y-3">
+              <div className="space-y-2">
+                <label className="text-[11px] font-bold text-slate-700 block">Select Razorpay Instrument</label>
+                
+                {/* Instant Card Option */}
+                <div className="p-2.5 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <CreditCard className="w-4 h-4 text-blue-600" />
+                    <span className="text-xs font-semibold text-slate-800">Test Visa Card (•••• 4242)</span>
+                  </div>
+                  <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">READY</span>
+                </div>
+
+                {/* Instant UPI Autopay */}
+                <div className="p-2.5 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Smartphone className="w-4 h-4 text-purple-600" />
+                    <span className="text-xs font-semibold text-slate-800">Google Pay / PhonePe UPI</span>
+                  </div>
+                  <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-purple-100 text-purple-800">FAST</span>
+                </div>
+              </div>
+
+              <div className="text-[10px] text-slate-500 leading-tight">
+                🔒 256-bit encrypted simulated checkout configured via Admin Panel with Key ID: <span className="font-mono text-slate-700">{paymentSettings.razorpay.keyId || 'rzp_test_default'}</span>.
+              </div>
+
+              {/* Action Buttons */}
+              <div className="pt-2 flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsRazorpayModalOpen(false)}
+                  className="flex-1 py-2.5 rounded-xl border border-slate-300 text-slate-700 font-bold text-xs hover:bg-slate-50 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={isRazorpayProcessing}
+                  onClick={() => {
+                    setIsRazorpayProcessing(true);
+                    setTimeout(() => {
+                      setIsRazorpayProcessing(false);
+                      setIsRazorpayModalOpen(false);
+                      showToast('Razorpay payment authorized successfully!', 'success');
+                      handleFinalConfirm();
+                    }, 1200);
+                  }}
+                  className="flex-1 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-md transition-all flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  {isRazorpayProcessing ? (
+                    <span>Processing...</span>
+                  ) : (
+                    <>
+                      <Lock className="w-3.5 h-3.5" />
+                      <span>Pay ₹{finalAmount}</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
     </div>
   );
 };

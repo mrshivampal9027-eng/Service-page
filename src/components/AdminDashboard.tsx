@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import { Booking, BookingStatus, Technician, PartnerApplication, ServiceCategoryType } from '../types';
 import { ServiceIcon } from './ServiceIcon';
+import { AdminPaymentSettings } from './AdminPaymentSettings';
+import { AdminAppSettings } from './AdminAppSettings';
 import { 
   LayoutDashboard, 
   Users, 
@@ -32,11 +34,14 @@ import {
   Eye,
   EyeOff,
   LogOut,
-  ShieldAlert
+  ShieldAlert,
+  CreditCard,
+  QrCode,
+  Sliders
 } from 'lucide-react';
 import { motion } from 'motion/react';
 
-// SECRET ADMIN PASSWORD REQUESTED BY USER
+// DEFAULT SECRET ADMIN PASSWORD REQUESTED BY USER
 const MASTER_ADMIN_PASSWORD = 'Shivam@001';
 
 export const AdminDashboard: React.FC = () => {
@@ -45,6 +50,8 @@ export const AdminDashboard: React.FC = () => {
     technicians, 
     partnerApplications, 
     services, 
+    appPricing,
+    paymentSettings,
     setIsAdminOpen, 
     updateBookingStatus, 
     assignTechnician,
@@ -63,7 +70,7 @@ export const AdminDashboard: React.FC = () => {
   const [authError, setAuthError] = useState<string>('');
   const [isShaking, setIsShaking] = useState<boolean>(false);
 
-  const [activeTab, setActiveTab] = useState<'bookings' | 'technicians' | 'partners' | 'services'>('bookings');
+  const [activeTab, setActiveTab] = useState<'bookings' | 'technicians' | 'partners' | 'payments' | 'settings'>('bookings');
   
   // Bookings Tab Filters
   const [statusFilter, setStatusFilter] = useState<string>('all');
@@ -79,7 +86,7 @@ export const AdminDashboard: React.FC = () => {
 
   // Revenue stats
   const totalRevenue = bookings.reduce((acc, b) => acc + (b.status !== 'cancelled' ? b.finalAmount : 0), 0);
-  const marketplaceCommission = Math.round(totalRevenue * 0.18); // 18% commission
+  const marketplaceCommission = Math.round(totalRevenue * ((appPricing?.platformCommissionPercent || 18) / 100));
   const activeJobs = bookings.filter(b => ['received', 'assigned', 'on_the_way', 'in_progress'].includes(b.status)).length;
   const completedJobs = bookings.filter(b => b.status === 'completed').length;
 
@@ -95,14 +102,16 @@ export const AdminDashboard: React.FC = () => {
     return matchesStatus && matchesSearch;
   });
 
+  const activeMasterPassword = appPricing?.adminPassword || MASTER_ADMIN_PASSWORD;
+
   const handleLogin = (e: React.FormEvent) => {
     e.preventDefault();
-    if (passwordInput === MASTER_ADMIN_PASSWORD) {
+    if (passwordInput === activeMasterPassword) {
       setIsAuthenticated(true);
       sessionStorage.setItem('homefix_admin_auth', 'true');
       setAuthError('');
       setPasswordInput('');
-      showToast('Admin Access Granted. Welcome Shivam!', 'success');
+      showToast('Admin Access Granted. Welcome!', 'success');
     } else {
       setAuthError('Access Denied: Incorrect administrator password.');
       setIsShaking(true);
@@ -239,30 +248,51 @@ export const AdminDashboard: React.FC = () => {
 
         {/* Tab Switcher & Logout */}
         <div className="flex items-center gap-3">
-          <div className="flex items-center gap-1.5 bg-slate-800 p-1 rounded-xl text-xs font-bold">
+          <div className="flex flex-wrap items-center gap-1.5 bg-slate-800 p-1 rounded-xl text-xs font-bold">
             <button
               onClick={() => setActiveTab('bookings')}
-              className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
-                activeTab === 'bookings' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'
+              className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 ${
+                activeTab === 'bookings' ? 'bg-blue-600 text-white shadow-xs' : 'text-slate-400 hover:text-white'
               }`}
             >
-              Bookings ({bookings.length})
+              <Calendar className="w-3.5 h-3.5" />
+              <span>Bookings ({bookings.length})</span>
             </button>
             <button
               onClick={() => setActiveTab('technicians')}
-              className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
-                activeTab === 'technicians' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'
+              className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 ${
+                activeTab === 'technicians' ? 'bg-blue-600 text-white shadow-xs' : 'text-slate-400 hover:text-white'
               }`}
             >
-              Technicians ({technicians.length})
+              <Users className="w-3.5 h-3.5" />
+              <span>Technicians ({technicians.length})</span>
             </button>
             <button
               onClick={() => setActiveTab('partners')}
-              className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
-                activeTab === 'partners' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'
+              className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 ${
+                activeTab === 'partners' ? 'bg-blue-600 text-white shadow-xs' : 'text-slate-400 hover:text-white'
               }`}
             >
-              Applications ({partnerApplications.length})
+              <Briefcase className="w-3.5 h-3.5" />
+              <span>Applications ({partnerApplications.length})</span>
+            </button>
+            <button
+              onClick={() => setActiveTab('payments')}
+              className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 ${
+                activeTab === 'payments' ? 'bg-blue-600 text-white shadow-xs' : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <CreditCard className="w-3.5 h-3.5 text-blue-300" />
+              <span>Payment Gateways</span>
+            </button>
+            <button
+              onClick={() => setActiveTab('settings')}
+              className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 ${
+                activeTab === 'settings' ? 'bg-blue-600 text-white shadow-xs' : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <Settings className="w-3.5 h-3.5 text-teal-300" />
+              <span>App Settings</span>
             </button>
           </div>
 
@@ -595,6 +625,16 @@ export const AdminDashboard: React.FC = () => {
               ))}
             </div>
           </div>
+        )}
+
+        {/* TAB 4: PAYMENT GATEWAYS & OPTIONS CONFIG */}
+        {activeTab === 'payments' && (
+          <AdminPaymentSettings />
+        )}
+
+        {/* TAB 5: APP PRICING & OPERATIONAL SETTINGS */}
+        {activeTab === 'settings' && (
+          <AdminAppSettings />
         )}
 
       </main>
